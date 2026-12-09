@@ -1,0 +1,16 @@
+.PHONY: test random formal mutation synth gates examples
+test:
+	$(MAKE) -C test
+random:
+	for s in 2 3 4; do MATTE_SEED=$$s MATTE_RANDOM=20 $(MAKE) -C test COCOTB_TEST_MODULES=test_random && python3 -m cocotb_tools.check_results test/results.xml || exit 1; done
+examples:
+	python3 examples/spi/generate.py
+	for f in examples/*/*.yaml; do python3 -m mattec compile $$f -o build/$$(basename $$f .yaml) || exit 1; done
+formal:
+	cd test/formal && sby -f matte.sby
+mutation:
+	python3 test/mutation/run.py
+synth:
+	test/gate_level/synth.sh
+gates:
+	test/gate_level/run.sh

@@ -1,0 +1,23 @@
+# UART 8N1 transmitter, 115200 baud, TXD on uo0, LSB first.
+program: {name: uart_tx, clock_hz: 60000000, initial_state: INIT}
+states: {INIT: 0, IDLE: 1, DATA: 2, STOP: 3, DONE: 4}
+registers:
+  t0: {period: 8.680555us}
+  tx_data: 0x5A
+  cnt_compare: 8
+rules:
+  - name: init            # drive idle high for one bit time
+    when: {state: INIT, events: {all: [tick]}}
+    then: {state: IDLE, set: {uo0: 1}, tx: {op: load}, cnt: clear, t0: load}
+  - name: start_bit
+    when: {state: IDLE, events: {all: [t0_zero]}}
+    then: {state: DATA, set: {uo0: 0}, t0: load}
+  - name: data_bit
+    when: {state: DATA, events: {all: [t0_zero]}}
+    then: {tx: {op: shift_right, to: uo0}, cnt: inc, t0: load}
+  - name: last_bit
+    when: {state: DATA, events: {all: [cnt_match]}}
+    then: {state: STOP}
+  - name: stop_bit
+    when: {state: STOP, events: {all: [t0_zero]}}
+    then: {state: DONE, set: {uo0: 1}, t0: load}

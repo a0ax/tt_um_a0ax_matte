@@ -1,0 +1,33 @@
+# UART 8N1 receiver, 115200 baud, RXD on ui0. A framing error sets USER_ASSERT_0.
+# uo1 toggles high after each good byte; read the byte from register 0x07.
+program: {name: uart_rx, clock_hz: 60000000, initial_state: INIT}
+states: {INIT: 0, IDLE: 1, START: 2, DATA: 3, STOP: 4}
+registers:
+  t0: {cycles: 258}            # half a bit
+  t1: {period: 8.680555us}     # one bit
+  cnt_compare: 8
+rules:
+  - name: init
+    when: {state: INIT, events: {all: [tick]}}
+    then: {state: IDLE, set: {uo1: 0}}
+  - name: start_edge
+    when: {state: IDLE, events: {all: [ui0.falling]}}
+    then: {state: START, set: {uo1: 0}, t0: load}
+  - name: start_ok
+    when: {state: START, events: {all: [t0_zero]}, levels: {ui0: 0}}
+    then: {state: DATA, t1: load, cnt: clear}
+  - name: glitch
+    when: {state: START, events: {all: [t0_zero]}, levels: {ui0: 1}}
+    then: {state: IDLE}
+  - name: sample
+    when: {state: DATA, events: {all: [t1_zero]}}
+    then: {rx: {op: shift_right, from: ui0}, cnt: inc, t1: load}
+  - name: full
+    when: {state: DATA, events: {all: [cnt_match]}}
+    then: {state: STOP}
+  - name: good_stop
+    when: {state: STOP, events: {all: [t1_zero]}, levels: {ui0: 1}}
+    then: {state: IDLE, set: {uo1: 1}, trace: mark}
+  - name: framing_error
+    when: {state: STOP, events: {all: [t1_zero]}, levels: {ui0: 0}}
+    then: {state: IDLE, assert: 0}

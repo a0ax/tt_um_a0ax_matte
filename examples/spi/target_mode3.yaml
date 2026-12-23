@@ -1,0 +1,17 @@
+# SPI target mode 3: SCLK=ui0 MOSI=ui1 CS_N=ui2 MISO=uo0, MSB first.
+program: {name: spi_target_mode3, clock_hz: 60000000, initial_state: IDLE}
+states: {IDLE: 0, XFER: 2}
+registers: {tx_data: 0x3C}
+rules:
+  - name: selected
+    when: {state: IDLE, events: {all: [ui2.falling]}}
+    then: {state: XFER, tx: {op: load}, rx: {op: clear}}
+  - name: sample
+    when: {state: XFER, events: {all: [ui0.rising]}}
+    then: {rx: {op: shift_left, from: ui1}}
+  - name: shift
+    when: {state: XFER, events: {all: [ui0.falling]}}
+    then: {tx: {op: shift_left, to: uo0}}
+  - name: deselected
+    when: {state: XFER, events: {all: [ui2.rising]}}
+    then: {state: IDLE, trace: mark}

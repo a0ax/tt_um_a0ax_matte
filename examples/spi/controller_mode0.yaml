@@ -1,0 +1,26 @@
+# SPI controller mode 0: SCLK=uo0 MOSI=uo1 CS_N=uo2 MISO=ui0, MSB first.
+program: {name: spi_controller_mode0, clock_hz: 60000000, initial_state: INIT}
+states: {INIT: 0, SETUP: 1, LOW: 2, HIGH: 3, TAIL: 4, END: 5, DONE: 6}
+registers: {t0: {period: 500ns}, tx_data: 0xA7, cnt_compare: 8}
+rules:
+  - name: init
+    when: {state: INIT, events: {all: [tick]}}
+    then: {state: SETUP, set: {uo0: 0, uo2: 1}, tx: {op: load}, cnt: clear, t0: load}
+  - name: select
+    when: {state: SETUP, events: {all: [t0_zero]}}
+    then: {state: LOW, set: {uo2: 0}, tx: {op: shift_left, to: uo1}, t0: load}
+  - name: leading
+    when: {state: LOW, events: {all: [t0_zero]}}
+    then: {state: HIGH, set: {uo0: 1}, rx: {op: shift_left, from: ui0}, cnt: inc, t0: load}
+  - name: trailing
+    when: {state: HIGH, events: {all: [t0_zero]}}
+    then: {state: LOW, set: {uo0: 0}, tx: {op: shift_left, to: uo1}, t0: load}
+  - name: last
+    when: {state: HIGH, events: {all: [cnt_match]}}
+    then: {state: TAIL}
+  - name: final_edge
+    when: {state: TAIL, events: {all: [t0_zero]}}
+    then: {state: END, set: {uo0: 0}, t0: load}
+  - name: deselect
+    when: {state: END, events: {all: [t0_zero]}}
+    then: {state: DONE, set: {uo2: 1}}

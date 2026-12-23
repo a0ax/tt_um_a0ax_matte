@@ -1,0 +1,39 @@
+# MATTE architecture notes
+
+The project specification is the reference. This file records timing and the places where the
+implementation differs from it or fills a gap.
+
+## Modules (`src/`)
+reset_sync, sync, event_detect -> cfg_spi -> cfg_loader -> rule_bank -> matcher -> arbiter ->
+datapath (+2 timers) -> pin_driver, with trace observing. Top: `matte_top.sv`.
+The rule record layout is `matte_pkg.sv`, mirrored by `mattec/rule_encoder.py`.
+
+## Timing
+- Pad change to matcher: two synchronizer flops (up to 2 clocks plus sampling uncertainty).
+- Match to registered output: the next rising edge. Pad and mux delay are extra.
+- Internal events (timer, counter, state change) are visible the cycle after the commit.
+- A timer loaded with N raises ZERO after N clocks and the rule acts on the following edge,
+  so a self-reloading timer has period N+1. `period:` in YAML accounts for this.
+- SCLK <= clk/8.
+
+## Deviations and clarifications
+1. `priority` is a SystemVerilog keyword; signals use other names. The field is unchanged.
+2. TRACE_OVERFLOW and CFG_ERROR do not freeze the trace. Otherwise the ring could not wrap.
+   Freezing is triggered by a flag going from 0 to 1 while running.
+3. A fault-override rule beating a normal rule on a pin is not a RULE_CONFLICT.
+4. Register 0x07 (read-only) returns SR_RX.
+5. Trace timestamp saturation is bit 7 of status byte 6.
+6. Device error indication on reads: zero data, inverted CRC, CFG_ERROR.
+7. Writes take effect when CS_N rises, only if the length and CRC are exact.
+8. WRITE_REG rejects values with bits set above the register width.
+9. COMMIT fails if a fault-override rule is loaded while injection is disabled.
+10. STOP and CLEAR timer commands behave identically.
+11. Trace event summary, MSB first: new freezing fault, marker, state changed,
+    counter event, T1 zero, T0 zero, any falling edge, any rising edge.
+12. A TX-routed bit follows the routing rule's own tx_op, even if another rule wins TX.
+
+## Known limitations
+- TX_DATA is one static byte per run.
+- Rules cannot compare a sampled pin with the bit being sent (no I2C arbitration detection).
+- Two timer presets per program; long or varied delays use the counter (see 1-Wire).
+- Outputs are low from START until a rule drives them.

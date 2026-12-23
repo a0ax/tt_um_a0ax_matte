@@ -1,20 +1,19 @@
-<!---
-
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
-
-You can also include images in this folder and reference them in the markdown. Each image must be less than
-512 kb in size, and the combined size of all images must be less than 1 MB.
--->
-
 ## How it works
 
-Explain how your project works
+MATTE has no program counter. Up to 16 rules are compared in parallel every clock against the
+5-bit protocol state, a 36-bit event vector and 15 synchronized inputs. Matching rules request
+actions, each resource is arbitrated separately (higher priority, then lower index), and all
+winners commit on the next clock edge. See `docs/architecture.md`.
 
 ## How to test
 
-Explain how to use your project
+1. Hold `ui[7]` high (configuration mode) and wait 4 clocks.
+2. Send the program over SPI mode 0 on `ui[0]` (SCLK, at most clk/8), `ui[1]` (MOSI),
+   `ui[2]` (CS_N), `uo[0]` (MISO), then START. `mattec upload file.yaml --start` does this.
+3. Drive `ui[7]` low. The program starts running.
+
+`examples/uart/uart_tx.yaml` should send 0x5A on `uo[0]` at 115200 baud with a 60 MHz clock.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+A host with SPI to load programs. Open-drain protocols (I2C, 1-Wire) need pull-up resistors.

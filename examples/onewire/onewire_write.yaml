@@ -1,0 +1,32 @@
+# 1-Wire controller on uio2: reset, presence detect, write one byte (0xCC, Skip ROM).
+# A missing presence pulse sets USER_ASSERT_0. Long delays count T0 periods in CNT.
+program: {name: onewire_write, clock_hz: 60000000, initial_state: INIT}
+states: {INIT: 0, RESET: 1, PRESENCE: 2, WAIT: 3, RECOVER: 4, SLOT: 5, HOLD: 6, DONE: 7}
+pin_modes: {uio2: open_drain}
+registers:
+  t0: {time: 6us}
+  t1: {time: 65us}
+  tx_data: 0xCC
+rules:
+  - {name: reset_low, when: {state: INIT, events: {all: [tick]}},
+     then: {state: RESET, set: {uio2: 0}, cnt: {load: 80}, t0: load}}
+  - {name: reset_count, when: {state: RESET, events: {all: [t0_zero]}},
+     then: {cnt: dec, t0: load}}
+  - {name: reset_release, when: {state: RESET, events: {all: [cnt_zero]}},
+     then: {state: PRESENCE, set: {uio2: 1}, t1: load}}
+  - {name: present, when: {state: PRESENCE, events: {all: [t1_zero]}, levels: {uio2: 0}},
+     then: {state: WAIT, cnt: {load: 70}, t0: load, trace: mark}}
+  - {name: absent, when: {state: PRESENCE, events: {all: [t1_zero]}, levels: {uio2: 1}},
+     then: {state: DONE, assert: 0}}
+  - {name: wait_count, when: {state: WAIT, events: {all: [t0_zero]}},
+     then: {cnt: dec, t0: load}}
+  - {name: wait_done, when: {state: WAIT, events: {all: [cnt_zero]}},
+     then: {state: RECOVER, tx: {op: load}, cnt: {load: 8}, t0: load}}
+  - {name: slot_start, when: {state: RECOVER, events: {all: [t0_zero]}},
+     then: {state: SLOT, set: {uio2: 0}, t0: load, t1: load}}
+  - {name: slot_bit, when: {state: SLOT, events: {all: [t0_zero]}},
+     then: {state: HOLD, tx: {op: shift_right, to: uio2}}}
+  - {name: slot_end, when: {state: HOLD, events: {all: [t1_zero]}},
+     then: {state: RECOVER, set: {uio2: 1}, cnt: dec, t0: load}}
+  - {name: byte_done, when: {state: RECOVER, events: {all: [cnt_zero]}},
+     then: {state: DONE}}

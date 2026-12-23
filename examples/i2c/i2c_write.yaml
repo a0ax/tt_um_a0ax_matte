@@ -1,0 +1,46 @@
+# I2C controller: START, one byte (TX_DATA = address+W), ACK check, STOP.
+# SCL=uio0 SDA=uio1 (open drain). Waits for SCL to really rise (clock stretching).
+# NACK sets USER_ASSERT_0. 100 kHz; for 400 kHz use t0: 1.05us, t1: 350ns.
+program: {name: i2c_write, clock_hz: 60000000, initial_state: INIT}
+states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
+         ACK_LOW: 6, ACK_SETUP: 7, ACK_RISE: 8, ACK_HIGH: 9,
+         STOP_LOW: 10, STOP_SETUP: 11, STOP_RISE: 12, STOP_HIGH: 13, DONE: 14}
+pin_modes: {uio0: open_drain, uio1: open_drain}
+registers:
+  t0: {time: 4.75us}
+  t1: {time: 400ns}     # data hold after SCL falls
+  tx_data: 0xA0
+  cnt_compare: 8
+rules:
+  - {name: start_sda, when: {state: INIT, events: {all: [tick]}},
+     then: {state: START, set: {uio0: 1, uio1: 0}, tx: {op: load}, cnt: clear, t0: load}}
+  - {name: start_scl, when: {state: START, events: {all: [t0_zero]}},
+     then: {state: BIT_LOW, set: {uio0: 0}, t1: load}}
+  - {name: put_bit, when: {state: BIT_LOW, events: {all: [t1_zero]}},
+     then: {state: BIT_SETUP, tx: {op: shift_left, to: uio1}, t0: load}}
+  - {name: release_scl, when: {state: BIT_SETUP, events: {all: [t0_zero]}},
+     then: {state: RISE, set: {uio0: 1}}}
+  - {name: scl_high, when: {state: RISE, events: {all: [tick]}, levels: {uio0: 1}},
+     then: {state: HIGH, t0: load}}
+  - {name: scl_fall, when: {state: HIGH, events: {all: [t0_zero]}},
+     then: {state: BIT_LOW, set: {uio0: 0}, cnt: inc, t1: load}}
+  - {name: byte_done, when: {state: BIT_LOW, events: {all: [cnt_match]}},
+     then: {state: ACK_LOW}}
+  - {name: release_sda, when: {state: ACK_LOW, events: {all: [t1_zero]}},
+     then: {state: ACK_SETUP, set: {uio1: 1}, t0: load}}
+  - {name: ack_release_scl, when: {state: ACK_SETUP, events: {all: [t0_zero]}},
+     then: {state: ACK_RISE, set: {uio0: 1}}}
+  - {name: ack_scl_high, when: {state: ACK_RISE, events: {all: [tick]}, levels: {uio0: 1}},
+     then: {state: ACK_HIGH, t0: load}}
+  - {name: ack_fall, when: {state: ACK_HIGH, events: {all: [t0_zero]}},
+     then: {state: STOP_LOW, set: {uio0: 0}, t1: load}}
+  - {name: nack, when: {state: ACK_HIGH, events: {all: [t0_zero]}, levels: {uio1: 1}},
+     then: {assert: 0}}
+  - {name: stop_sda_low, when: {state: STOP_LOW, events: {all: [t1_zero]}},
+     then: {state: STOP_SETUP, set: {uio1: 0}, t0: load}}
+  - {name: stop_release_scl, when: {state: STOP_SETUP, events: {all: [t0_zero]}},
+     then: {state: STOP_RISE, set: {uio0: 1}}}
+  - {name: stop_scl_high, when: {state: STOP_RISE, events: {all: [tick]}, levels: {uio0: 1}},
+     then: {state: STOP_HIGH, t0: load}}
+  - {name: stop, when: {state: STOP_HIGH, events: {all: [t0_zero]}},
+     then: {state: DONE, set: {uio1: 1}}}

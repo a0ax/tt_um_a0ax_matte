@@ -38,12 +38,13 @@ module tt_um_a0ax_matte #(
       .frame_end(frame_end), .partial(partial));
 
   wire [4:0] rule_idx, initial_state, state;
+  wire rule_reading;
   wire rule_wr, rule_disable, rule_clear, rearm, start, clear_faults, clear_trace, cfg_error;
   wire program_valid, run_en;
   wire [207:0] rule_wdata, rule_rdata;
   wire [NUM_RULES*208-1:0] rules;
   wire [NUM_RULES-1:0] rule_valid, rule_fired, rule_ovr, match;
-  wire rule_unsorted;
+  wire rule_unsorted, bank_busy;
   wire [23:0] t0_preset, t1_preset;
   wire [7:0] tx_data, cnt_compare, sr_tx, sr_rx, cnt, trace_index;
   wire [15:0] uio_mode;
@@ -53,7 +54,7 @@ module tt_um_a0ax_matte #(
   wire [47:0] trace_entry;
   wire trace_rd_valid, trace_frozen, trace_overflow, trace_sat, trace_overwrite;
 
-  wire active = run_en & ~cfg_mode & ena;
+  wire active = run_en & ~cfg_mode & ena & ~bank_busy;
   wire [7:0] status0 = {cfg_mode, faults[2], trace_overflow, trace_frozen,
                         trace_count != 6'd0, active, run_en, program_valid};
 
@@ -61,7 +62,7 @@ module tt_um_a0ax_matte #(
       .clk(clk), .rst_n(rstn), .ena(ena), .cfg_mode(cfg_mode), .selected(selected),
       .byte_valid(byte_valid), .rx_byte(rx_byte), .byte_idx(byte_idx), .frame_end(frame_end),
       .partial(partial), .tx_byte(tx_byte), .rule_idx(rule_idx), .rule_wr(rule_wr),
-      .rule_wdata(rule_wdata), .rule_disable(rule_disable), .rule_clear(rule_clear),
+      .rule_wdata(rule_wdata), .rule_reading(rule_reading), .rule_disable(rule_disable), .rule_clear(rule_clear),
       .rearm(rearm), .rule_rdata(rule_rdata), .rule_valid(rule_valid), .rule_ovr(rule_ovr),
       .rule_unsorted(rule_unsorted), .start(start), .clear_faults(clear_faults), .clear_trace(clear_trace),
       .cfg_error(cfg_error), .program_valid(program_valid), .run_en(run_en),
@@ -73,7 +74,7 @@ module tt_um_a0ax_matte #(
 
   matte_rule_bank #(.NUM_RULES(NUM_RULES)) u_bank (
       .clk(clk), .rst_n(rstn), .idx(rule_idx), .wr(rule_wr), .wdata(rule_wdata),
-      .disable_rule(rule_disable), .clear_all(rule_clear), .rearm(rearm), .match(match),
+      .disable_rule(rule_disable), .reading(rule_reading), .busy(bank_busy), .clear_all(rule_clear), .rearm(rearm), .match(match),
       .rules(rules), .valid(rule_valid), .fired(rule_fired), .rdata(rule_rdata), .ovr(rule_ovr),
       .unsorted(rule_unsorted));
 

@@ -19,6 +19,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
     output wire         rule_wr,
     output wire [207:0] rule_wdata,
     output wire         rule_disable,
+    output wire         rule_reading,   // READ_RULE in progress, index known
     output wire         rule_clear,
     output wire         rearm,
     input  wire [207:0] rule_rdata,
@@ -87,6 +88,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
 
   // ---- read data ----
   wire rule_ok = arg < NUM_RULES;
+  assign rule_reading = selected && op == 8'h03 && byte_idx >= 6'd2 && rule_ok;
   wire addr_ok = arg <= 8'h07;
   wire rd_bad = (op == 8'h03 && !rule_ok) || (op == 8'h09 && !addr_ok) ||
                 (op == 8'h0B && !trace_rd_valid);

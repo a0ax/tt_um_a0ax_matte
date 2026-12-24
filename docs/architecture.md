@@ -30,7 +30,10 @@ The rule record layout is `matte_pkg.sv`, mirrored by `mattec/rule_encoder.py`.
 10. STOP and CLEAR timer commands behave identically.
 11. Trace event summary, MSB first: new freezing fault, marker, state changed,
     counter event, T1 zero, T0 zero, any falling edge, any rising edge.
-12. A TX-routed bit follows the routing rule's own tx_op, even if another rule wins TX.
+12. COMMIT rejects a table in which a later slot has a higher priority than an earlier one.
+    Arbitration is then "lowest matching slot", which equals the specified behaviour and
+    removes the priority comparators that made routing congested. `mattec` sorts for you.
+13. A TX-routed bit follows the routing rule's own tx_op, even if another rule wins TX.
 
 ## Known limitations
 - TX_DATA is one static byte per run.

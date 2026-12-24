@@ -43,7 +43,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES ?= test,test_protocols,test_random
+COCOTB_TEST_MODULES ?= test,test_datapath,test_protocols,test_random
 export PYTHONPATH := $(PWD)/..:$(PWD):$(PYTHONPATH)
 COMPILE_ARGS += -g2012
 

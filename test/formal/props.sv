@@ -112,7 +112,7 @@ module f_oneshot (input wire clk, input wire wr, dis, clear_all, rearm,
   wire [415:0] rules;
   wire [1:0] valid, fired, match;
   matte_rule_bank #(.NUM_RULES(2)) bank (.clk(clk), .rst_n(rst_n), .idx(idx), .wr(wr),
-      .wdata(wdata), .disable_rule(dis), .clear_all(clear_all), .rearm(rearm), .match(match),
+      .wdata(wdata), .disable_rule(dis), .reading(1'b0), .clear_all(clear_all), .rearm(rearm), .match(match),
       .rules(rules), .valid(valid), .fired(fired));
   matte_matcher #(.NUM_RULES(2)) m (.rules(rules), .valid(valid), .fired(fired), .active(1'b1),
       .state(state), .events(events), .level(level), .match(match));
@@ -149,4 +149,79 @@ module f_loader (input wire clk, input wire ena, cfg_mode, selected, byte_valid,
   reg past = 1'b0;
   always @(posedge clk) past <= rst_n;
   always @(posedge clk) if (past && rst_n) if ($past(!ena)) assert (!run_en);
+endmodule
+
+module f_datapath (input wire clk, input wire start, active, st_we, input wire [4:0] st_next, init_state,
+                   input wire [2:0] tx_op, rx_op, cnt_op, input wire [3:0] rx_sel,
+                   input wire [7:0] tx_data, cnt_imm, cmp, input wire [14:0] level);
+  reg init = 1'b1;
+  always @(posedge clk) init <= 1'b0;
+  wire rst_n = !init;
+  wire [4:0] state;
+  wire [7:0] sr_tx, sr_rx, cnt;
+  wire cnt_match, cnt_zero;
+  matte_datapath #(.TIMER_WIDTH(4)) dut (.clk(clk), .rst_n(rst_n), .start(start), .active(active),
+      .initial_state(init_state), .t0_preset(24'd3), .t1_preset(24'd2), .tx_data(tx_data),
+      .cnt_compare(cmp), .level(level), .st_we(st_we), .st_next(st_next), .t0_cmd(2'd0),
+      .t1_cmd(2'd0), .tx_op(tx_op), .rx_op(rx_op), .rx_sel(rx_sel), .cnt_op(cnt_op),
+      .cnt_imm(cnt_imm), .uo_we(8'd0), .uo_d(8'd0), .uio_we(8'd0), .uio_d(8'd0),
+      .uio_oe_d(8'd0), .state(state), .sr_tx(sr_tx), .sr_rx(sr_rx), .cnt(cnt),
+      .cnt_match(cnt_match), .cnt_zero(cnt_zero));
+
+  wire rx_bit = rx_sel == 4'd15 ? 1'b0 : level[rx_sel];
+  reg live = 1'b0, idle = 1'b0, p_bit = 1'b0;
+  reg [2:0] p_tx = 0, p_rx = 0, p_cnt = 0;
+  reg [7:0] o_tx = 0, o_rx = 0, o_cnt = 0, p_data = 0, p_imm = 0, p_cmp = 0;
+  reg [4:0] o_state = 0;
+  always @(posedge clk) begin
+    live <= rst_n && !start && active;
+    idle <= rst_n && !start && !active;
+    p_tx <= tx_op; p_rx <= rx_op; p_cnt <= cnt_op; p_bit <= rx_bit;
+    o_tx <= sr_tx; o_rx <= sr_rx; o_cnt <= cnt; o_state <= state;
+    p_data <= tx_data; p_imm <= cnt_imm; p_cmp <= cmp;
+  end
+  always @* if (rst_n) begin
+    if (live && p_tx == 3'd1) assert (sr_tx == p_data);
+    if (live && p_tx == 3'd2) assert (sr_tx == {o_tx[6:0], 1'b0});
+    if (live && p_tx == 3'd3) assert (sr_tx == {1'b0, o_tx[7:1]});
+    if (live && p_rx == 3'd1) assert (sr_rx == {o_rx[6:0], p_bit});
+    if (live && p_rx == 3'd2) assert (sr_rx == {p_bit, o_rx[7:1]});
+    if (live && p_cnt == 3'd1) assert (cnt == p_imm);
+    if (live && p_cnt == 3'd2) assert (cnt == ((o_cnt + 9'd1) & 9'h0FF));
+    if (live && p_cnt == 3'd3) assert (cnt == ((o_cnt + 9'h0FF) & 9'h0FF));
+    if (cnt_zero) assert (cnt == 8'd0);
+    if (cnt_match) assert (cnt == p_cmp);
+    if (idle) assert (state == o_state && sr_tx == o_tx && sr_rx == o_rx && cnt == o_cnt);
+  end
+endmodule
+
+// outside configuration mode the SPI pins cannot produce a byte or end a frame
+module f_spi (input wire clk, enable, sclk, mosi, cs_n, input wire [7:0] tx_byte);
+  reg init = 1'b1;
+  always @(posedge clk) init <= 1'b0;
+  wire rst_n = !init;
+  wire selected, byte_valid, frame_end;
+  matte_cfg_spi dut (.clk(clk), .rst_n(rst_n), .enable(enable), .sclk_pin(sclk),
+      .mosi_pin(mosi), .cs_n_pin(cs_n), .tx_byte(tx_byte), .selected(selected),
+      .byte_valid(byte_valid), .frame_end(frame_end));
+  reg was_off = 1'b0;
+  always @(posedge clk) was_off <= !enable;
+  always @* if (rst_n) begin
+    if (!enable) assert (!selected && !frame_end);
+    if (was_off) assert (!byte_valid);
+  end
+endmodule
+
+// while reset is asserted nothing is committed or running
+module f_reset (input wire clk, rst_n, ena, cfg_mode, selected, byte_valid, frame_end, partial,
+                input wire [7:0] rx_byte, input wire [5:0] byte_idx);
+  wire program_valid, run_en;
+  matte_cfg_loader #(.NUM_RULES(2)) dut (.clk(clk), .rst_n(rst_n), .ena(ena),
+      .cfg_mode(cfg_mode), .selected(selected), .byte_valid(byte_valid), .rx_byte(rx_byte),
+      .byte_idx(byte_idx), .frame_end(frame_end), .partial(partial),
+      .program_valid(program_valid), .run_en(run_en), .rule_rdata(208'd0), .rule_valid(2'b0),
+      .rule_ovr(2'b0), .rule_unsorted(1'b0), .sr_rx(8'd0), .status0(8'd0), .faults(8'd0),
+      .trace_count(6'd0), .trace_sat(1'b0), .state(5'd0), .cnt(8'd0), .trace_entry(48'd0),
+      .trace_rd_valid(1'b0));
+  always @* if (!rst_n) assert (!program_valid && !run_en);
 endmodule

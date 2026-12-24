@@ -161,6 +161,27 @@ rules:
         assert (await chip.status())["cnt"] == 1
 
 
+@cocotb.test()
+async def rule_ring_keeps_every_slot(dut):
+    """Fill all slots, read them in scattered order, rewrite one: nothing moves."""
+    chip = Chip(dut)
+    await chip.reset()
+    records = [encode(parse(DRIVE_ALL)["rules"][0] | {"priority": 15 - i, "next_state": i,
+                                                     "cnt_imm": 17 * i}) for i in range(16)]
+    for i in (5, 0, 15, 1, 14, 2, 13, 3, 12, 4, 11, 6, 10, 7, 9, 8):
+        await chip.cmd(0x02, i, *records[i])
+    for i in (15, 0, 7, 7, 1, 14):
+        data, ok = await chip.read((0x03, i, 0), 26)
+        assert ok and data == records[i], i
+    await chip.cmd(0x02, 9, *records[9])
+    for i in range(16):
+        data, ok = await chip.read((0x03, i, 0), 26)
+        assert ok and data == records[i], i
+    await chip.cmd(0x05)
+    s = await chip.status()
+    assert s["flags"] & 1 and s["valid"] == 0xFFFF and s["faults"] == 0
+
+
 @cocotb.test(skip=GATES)
 async def override_needs_option(dut):
     chip = Chip(dut)

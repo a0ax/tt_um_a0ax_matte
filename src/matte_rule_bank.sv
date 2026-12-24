@@ -14,9 +14,15 @@ module matte_rule_bank #(parameter NUM_RULES = 16) (
     output logic [NUM_RULES-1:0]    valid,
     output logic [NUM_RULES-1:0]    fired,
     output logic [207:0]            rdata,
-    output wire [NUM_RULES-1:0]     ovr
+    output wire [NUM_RULES-1:0]     ovr,
+    output wire                     unsorted    // a later valid slot has higher priority
 );
   logic [207:0] mem [NUM_RULES];
+  // lim[i] = priority of the nearest valid slot below i
+  wire [3:0] lim [NUM_RULES+1];
+  wire [NUM_RULES-1:0] bad;
+  assign lim[0] = 4'hF;
+  assign unsorted = |bad;
   genvar i;
   generate
     for (i = 0; i < NUM_RULES; i = i + 1) begin : g_rule
@@ -32,6 +38,9 @@ module matte_rule_bank #(parameter NUM_RULES = 16) (
         end
       assign rules[i*208 +: 208] = mem[i];
       assign ovr[i] = rules[i*208 + matte_pkg::P_OVR];
+      wire [3:0] prio_i = rules[i*208 + matte_pkg::P_PRIO +: 4];
+      assign bad[i] = valid[i] && prio_i > lim[i];
+      assign lim[i+1] = valid[i] ? prio_i : lim[i];
     end
   endgenerate
 

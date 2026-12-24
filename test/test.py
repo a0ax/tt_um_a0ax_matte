@@ -125,6 +125,42 @@ async def pin_modes_and_stop(dut):
     assert await settle() == (0, 0, 0)
 
 
+@cocotb.test()
+async def commit_needs_priority_order(dut):
+    chip = Chip(dut)
+    await chip.reset()
+    p = parse(DRIVE_ALL)
+    low = encode(p["rules"][0] | {"priority": 3})
+    high = encode(p["rules"][0] | {"priority": 9})
+    for slots, ok in (((low, high), False), ((high, low), True), ((high, high), True)):
+        await chip.cmd(0x02, 1, *slots[0])                 # gaps between slots are fine
+        await chip.cmd(0x02, 5, *slots[1])
+        await chip.cmd(0x0C)
+        await chip.cmd(0x05)
+        s = await chip.status()
+        assert bool(s["flags"] & 1) == ok and s["faults"] == (0 if ok else 4)
+
+
+@cocotb.test()
+async def one_shot_fires_once(dut):
+    """A one-shot rule fires exactly once per START, however long it keeps matching."""
+    chip = Chip(dut)
+    await chip.reset()
+    p = parse("""
+program: {name: t, initial_state: A}
+states: {A: 0}
+rules:
+  - {name: once, one_shot: true, when: {events: {all: [tick]}}, then: {cnt: inc}}
+""")
+    records = [encode(r) for r in p["rules"]]
+    for _ in range(2):                       # START must rearm it
+        await chip.run_program(records, p["regs"])
+        for _ in range(20):
+            await chip.step(0, 0)
+        await chip.to_config()
+        assert (await chip.status())["cnt"] == 1
+
+
 @cocotb.test(skip=GATES)
 async def override_needs_option(dut):
     chip = Chip(dut)

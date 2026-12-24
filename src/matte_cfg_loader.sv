@@ -24,6 +24,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
     input  wire [207:0] rule_rdata,
     input  wire [NUM_RULES-1:0] rule_valid,
     input  wire [NUM_RULES-1:0] rule_ovr,
+    input  wire         rule_unsorted,
 
     // control
     output wire         start,
@@ -164,7 +165,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
       default:      reg_ok = 1'b0;
     endcase
 
-  wire commit_ok = |rule_valid && (options[2] || ~|(rule_valid & rule_ovr));
+  wire commit_ok = |rule_valid && !rule_unsorted && (options[2] || ~|(rule_valid & rule_ovr));
 
   logic args_ok;
   always_comb
@@ -219,4 +220,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
           default: ;
         endcase
     end
+`ifdef FORMAL
+  always @* if (rst_n && rule_wr) assert (crc == 16'd0);
+`endif
 endmodule

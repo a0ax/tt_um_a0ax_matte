@@ -43,6 +43,7 @@ module tt_um_a0ax_matte #(
   wire [207:0] rule_wdata, rule_rdata;
   wire [NUM_RULES*208-1:0] rules;
   wire [NUM_RULES-1:0] rule_valid, rule_fired, rule_ovr, match;
+  wire rule_unsorted;
   wire [23:0] t0_preset, t1_preset;
   wire [7:0] tx_data, cnt_compare, sr_tx, sr_rx, cnt, trace_index;
   wire [15:0] uio_mode;
@@ -62,7 +63,7 @@ module tt_um_a0ax_matte #(
       .partial(partial), .tx_byte(tx_byte), .rule_idx(rule_idx), .rule_wr(rule_wr),
       .rule_wdata(rule_wdata), .rule_disable(rule_disable), .rule_clear(rule_clear),
       .rearm(rearm), .rule_rdata(rule_rdata), .rule_valid(rule_valid), .rule_ovr(rule_ovr),
-      .start(start), .clear_faults(clear_faults), .clear_trace(clear_trace),
+      .rule_unsorted(rule_unsorted), .start(start), .clear_faults(clear_faults), .clear_trace(clear_trace),
       .cfg_error(cfg_error), .program_valid(program_valid), .run_en(run_en),
       .t0_preset(t0_preset), .t1_preset(t1_preset), .tx_data(tx_data),
       .cnt_compare(cnt_compare), .initial_state(initial_state), .uio_mode(uio_mode),
@@ -73,7 +74,8 @@ module tt_um_a0ax_matte #(
   matte_rule_bank #(.NUM_RULES(NUM_RULES)) u_bank (
       .clk(clk), .rst_n(rstn), .idx(rule_idx), .wr(rule_wr), .wdata(rule_wdata),
       .disable_rule(rule_disable), .clear_all(rule_clear), .rearm(rearm), .match(match),
-      .rules(rules), .valid(rule_valid), .fired(rule_fired), .rdata(rule_rdata), .ovr(rule_ovr));
+      .rules(rules), .valid(rule_valid), .fired(rule_fired), .rdata(rule_rdata), .ovr(rule_ovr),
+      .unsorted(rule_unsorted));
 
   // ---- engine ----
   wire state_changed, cnt_match, cnt_zero, t0_zero, t1_zero;
@@ -93,7 +95,7 @@ module tt_um_a0ax_matte #(
   wire [7:0] cnt_imm, uo_we, uo_d, uio_we, uio_d, uio_oe_d, rule_fault_set;
 
   matte_arbiter #(.NUM_RULES(NUM_RULES)) u_arb (
-      .clk(clk), .rst_n(rstn), .rules(rules), .match(match), .inject_en(options[2]),
+      .rules(rules), .match(match), .inject_en(options[2]),
       .sr_tx(sr_tx), .st_we(st_we), .st_next(st_next), .t0_cmd(t0_cmd), .t1_cmd(t1_cmd),
       .tx_op(tx_op), .rx_op(rx_op), .rx_sel(rx_sel), .cnt_op(cnt_op), .cnt_imm(cnt_imm),
       .uo_we(uo_we), .uo_d(uo_d), .uio_we(uio_we), .uio_d(uio_d), .uio_oe_d(uio_oe_d),

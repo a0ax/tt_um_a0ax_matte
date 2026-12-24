@@ -63,7 +63,9 @@ async def differential(dut):
         # half the programs avoid conflicts, so the trace runs long enough to wrap
         quiet = n % 2 == 0
         count = rng.choice([1, 2, 3]) if quiet else rng.choice([4, 8, 16])
-        records = [encode(random_rule(rng, inject)) for _ in range(count)]
+        table = sorted((random_rule(rng, inject) for _ in range(count)),
+                       key=lambda r: -r["priority"])     # slot order required by COMMIT
+        records = [encode(r) for r in table]
         regs = dict(t0_preset=rng.randrange(8), t1_preset=rng.randrange(20),
                     tx_data=rng.randrange(256), cnt_compare=rng.randrange(4),
                     initial_state=rng.randrange(4), uio_mode=rng.randrange(65536),

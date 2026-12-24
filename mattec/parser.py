@@ -208,6 +208,8 @@ def parse(source):
     rules = []
     for raw in doc.get("rules") or []:
         rules.extend(_parse_rule(raw, states))
+    # the hardware requires slot order to follow priority (stable: ties keep file order)
+    rules.sort(key=lambda item: -item[1]["priority"])
     return dict(name=prog.get("name", "unnamed"), clock_hz=clock, states=states, regs=regs,
                 rules=[r for _, r, _ in rules], names=[n for n, _, _ in rules],
                 explicit=[e for _, _, e in rules], timing=notes)

@@ -1,10 +1,8 @@
 `default_nettype none
-// Independent per-resource arbitration. Higher priority wins, then lower index.
-// The "who beats whom" matrix only depends on the (static) rule table, so it is
-// registered to keep the match-to-commit path short.
+// Independent per-resource arbitration. COMMIT only accepts tables whose priorities
+// do not increase with the slot number, so "higher priority, then lower index" is
+// simply "lowest matching slot". Fault-override rules form a higher class on pins.
 module matte_arbiter #(parameter NUM_RULES = 16) (
-    input  wire                     clk,
-    input  wire                     rst_n,
     input  wire [NUM_RULES*208-1:0] rules,
     input  wire [NUM_RULES-1:0]     match,
     input  wire                     inject_en,
@@ -30,30 +28,21 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
 );
   localparam N = NUM_RULES;
 
-  // by_n[i][j] = rule j beats rule i; by_p is the same for pin writes.
-  logic [N-1:0] by_n [N];
-  logic [N-1:0] by_p [N];
-  wire  [N-1:0] hi;          // fault-override elevation in effect
-
-  genvar i, j, b;
+  wire [N-1:0] hi;          // fault-override elevation in effect
+  genvar i, b;
   generate
-    for (i = 0; i < N; i = i + 1) begin : g_row
+    for (i = 0; i < N; i = i + 1) begin : g_hi
       assign hi[i] = inject_en & rules[i*208 + matte_pkg::P_OVR];
-      for (j = 0; j < N; j = j + 1) begin : g_col
-        wire [3:0] pi = rules[i*208 + matte_pkg::P_PRIO +: 4];
-        wire [3:0] pj = rules[j*208 + matte_pkg::P_PRIO +: 4];
-        wire idx_first = j < i;
-        wire self = i == j;
-        wire bn = !self && (pj > pi || (pj == pi && idx_first));
-        wire [4:0] qi = {hi[i], pi};
-        wire [4:0] qj = {hi[j], pj};
-        wire bp = !self && (qj > qi || (qj == qi && idx_first));
-        always_ff @(posedge clk or negedge rst_n)
-          if (!rst_n) begin by_n[i][j] <= 1'b0; by_p[i][j] <= 1'b0; end
-          else        begin by_n[i][j] <= bn;   by_p[i][j] <= bp;   end
-      end
     end
   endgenerate
+
+  // pre(q)[i] = some slot below i is requesting (parallel prefix OR)
+  function automatic [N-1:0] pre(input [N-1:0] q);
+    logic [N-1:0] x;
+    x = q << 1;
+    for (int s = 1; s < N; s = s * 2) x = x | (x << s);
+    pre = x;
+  endfunction
 
   // ---- request vectors ----
   logic [N-1:0] q_st, q_t0, q_t1, q_tx, q_rx, q_cnt, q_trc;
@@ -70,18 +59,13 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
   end
 
   // ---- one-hot winners ----
-  logic [N-1:0] w_st, w_t0, w_t1, w_tx, w_rx, w_cnt, w_trc;
-  always_comb begin
-    for (int k = 0; k < N; k = k + 1) begin
-      w_st[k]  = q_st[k]  & ~|(q_st  & by_n[k]);
-      w_t0[k]  = q_t0[k]  & ~|(q_t0  & by_n[k]);
-      w_t1[k]  = q_t1[k]  & ~|(q_t1  & by_n[k]);
-      w_tx[k]  = q_tx[k]  & ~|(q_tx  & by_n[k]);
-      w_rx[k]  = q_rx[k]  & ~|(q_rx  & by_n[k]);
-      w_cnt[k] = q_cnt[k] & ~|(q_cnt & by_n[k]);
-      w_trc[k] = q_trc[k] & ~|(q_trc & by_n[k]);
-    end
-  end
+  wire [N-1:0] w_st  = q_st  & ~pre(q_st);
+  wire [N-1:0] w_t0  = q_t0  & ~pre(q_t0);
+  wire [N-1:0] w_t1  = q_t1  & ~pre(q_t1);
+  wire [N-1:0] w_tx  = q_tx  & ~pre(q_tx);
+  wire [N-1:0] w_rx  = q_rx  & ~pre(q_rx);
+  wire [N-1:0] w_cnt = q_cnt & ~pre(q_cnt);
+  wire [N-1:0] w_trc = q_trc & ~pre(q_trc);
 
   always_comb begin
     st_we = |q_st;
@@ -105,7 +89,8 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
   wire [15:0] p_we, p_d, p_oe, p_conf, p_dup;
   generate
     for (b = 0; b < 16; b = b + 1) begin : g_pin
-      logic [N-1:0] q, w, d, oe, dup;
+      logic [N-1:0] q, d, oe, dup;
+      wire  [N-1:0] w;
       always_comb begin
         for (int k = 0; k < N; k = k + 1) begin : per_rule
           logic direct, route, bitv, direct_d, direct_oe;
@@ -123,15 +108,16 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
           oe[k]  = route | direct_oe;
           dup[k] = match[k] & direct & route;
         end
-        for (int k = 0; k < N; k = k + 1) w[k] = q[k] & ~|(q & by_p[k]);
       end
       wire [N-1:0] qh = q & hi;
       wire [N-1:0] ql = q & ~hi;
+      wire [N-1:0] sel = |qh ? qh : ql;
+      assign w = sel & ~pre(sel);
       assign p_we[b]   = |q;
       assign p_d[b]    = |(w & d);
       assign p_oe[b]   = |(w & oe);
       // A fault override beating a normal rule is intentional, not a conflict.
-      assign p_conf[b] = |(qh & (qh - 1'b1)) | |(ql & (ql - 1'b1));
+      assign p_conf[b] = |(qh & pre(qh)) | |(ql & pre(ql));
       assign p_dup[b]  = |dup;
     end
   endgenerate
@@ -142,8 +128,7 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
   assign uo_we = p_we[15:8];
   assign uo_d = p_d[15:8];
 
-  assign conflict = |(q_st & (q_st - 1'b1)) | |(q_t0 & (q_t0 - 1'b1)) |
-                    |(q_t1 & (q_t1 - 1'b1)) | |(q_tx & (q_tx - 1'b1)) |
-                    |(q_rx & (q_rx - 1'b1)) | |(q_cnt & (q_cnt - 1'b1)) |
-                    |(q_trc & (q_trc - 1'b1)) | |p_conf | |p_dup;
+  assign conflict = |(q_st & pre(q_st)) | |(q_t0 & pre(q_t0)) | |(q_t1 & pre(q_t1)) |
+                    |(q_tx & pre(q_tx)) | |(q_rx & pre(q_rx)) | |(q_cnt & pre(q_cnt)) |
+                    |(q_trc & pre(q_trc)) | |p_conf | |p_dup;
 endmodule

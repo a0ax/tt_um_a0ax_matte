@@ -7,7 +7,8 @@ examples:
 	python3 examples/spi/generate.py
 	for f in examples/*/*.yaml; do python3 -m mattec compile $$f -o build/$$(basename $$f .yaml) || exit 1; done
 formal:
-	cd test/formal && sby -f matte.sby
+	cd test/formal && sby -f matte.sby pins timer oneshot
+	for b in trace arbiter loader; do test/formal/sat.sh $$b || exit 1; done
 mutation:
 	python3 test/mutation/run.py
 synth:

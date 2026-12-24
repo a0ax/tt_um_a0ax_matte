@@ -1,0 +1,39 @@
+[tasks]
+pins
+timer
+arbiter
+trace
+oneshot
+loader
+
+[options]
+mode prove
+depth 8
+
+[engines]
+smtbmc z3
+
+[script]
+pins: read -formal -sv matte_pkg.sv matte_pin_driver.sv props.sv
+pins: prep -top f_pins
+timer: read -formal -sv matte_pkg.sv matte_timer.sv props.sv
+timer: prep -top f_timer
+arbiter: read -formal -sv matte_pkg.sv matte_arbiter.sv props.sv
+arbiter: prep -top f_arbiter
+trace: read -formal -sv matte_pkg.sv matte_trace.sv props.sv
+trace: prep -top f_trace
+oneshot: read -formal -sv matte_pkg.sv matte_rule_bank.sv matte_matcher.sv props.sv
+oneshot: prep -top f_oneshot
+loader: read -formal -sv matte_pkg.sv matte_cfg_loader.sv props.sv
+loader: prep -top f_loader
+
+[files]
+../../src/matte_pkg.sv
+../../src/matte_pin_driver.sv
+../../src/matte_timer.sv
+../../src/matte_arbiter.sv
+../../src/matte_trace.sv
+../../src/matte_rule_bank.sv
+../../src/matte_matcher.sv
+../../src/matte_cfg_loader.sv
+props.sv

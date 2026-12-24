@@ -16,6 +16,12 @@ The rule record layout is `matte_pkg.sv`, mirrored by `mattec/rule_encoder.py`.
   so a self-reloading timer has period N+1. `period:` in YAML accounts for this.
 - SCLK <= clk/8.
 
+## Rule store and trace wiring
+The 16 rule records form a ring (slot i loads slot i+1). WRITE_RULE rotates one full turn after
+CS_N rises and inserts the record; READ_RULE turns the ring to the wanted record and back.
+This takes at most 16 clocks, inside one SPI byte, and the engine is held off while the ring is
+away from home. The trace buffer is a shift register for the same reason.
+
 ## Deviations and clarifications
 1. `priority` is a SystemVerilog keyword; signals use other names. The field is unchanged.
 2. TRACE_OVERFLOW and CFG_ERROR do not freeze the trace. Otherwise the ring could not wrap.

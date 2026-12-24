@@ -17,3 +17,7 @@ make random    # more random seeds
 - [Datasheet](docs/info.md)
 - [Architecture, deviations and limitations](docs/architecture.md)
 - [Verification and area](docs/verification.md)
+
+## AI use
+The RTL, compiler, tests and documentation were generated with Claude (Anthropic) from the
+author's specification. Review them before relying on them.

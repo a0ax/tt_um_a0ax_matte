@@ -1,9 +1,9 @@
 """Cycle-accurate golden model of the MATTE engine (configuration bus excluded)."""
-from .rule_encoder import TRACE_DEPTH
+from .rule_encoder import NUM_RULES, TRACE_DEPTH
 
 
 class Model:
-    def __init__(self, rules, regs, num_rules=16, trace_depth=TRACE_DEPTH):
+    def __init__(self, rules, regs, num_rules=NUM_RULES, trace_depth=TRACE_DEPTH):
         """rules: decoded rule dicts (or None for empty slots); regs: register dict."""
         self.rules = list(rules) + [None] * (num_rules - len(rules))
         self.regs = dict(t0_preset=0, t1_preset=0, tx_data=0, cnt_compare=0,

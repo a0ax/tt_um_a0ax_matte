@@ -36,7 +36,7 @@ async def config_protocol(dut):
 
     good = frame(0x02, 3, *rec[0])
     for bad in (good[:-1] + bytes([good[-1] ^ 1]), good[:-1], good + b"\0",
-                frame(0x02, 16, *rec[0]), frame(0x7F), frame(0x08, 0x06, 0, 0, 0, 8),
+                frame(0x02, 12, *rec[0]), frame(0x7F), frame(0x08, 0x06, 0, 0, 0, 8),
                 frame(0x02, 3, *rec[0][:-1], rec[0][-1] | 1)):
         await chip.xfer(bad)
         s = await chip.status()
@@ -167,19 +167,19 @@ async def rule_ring_keeps_every_slot(dut):
     chip = Chip(dut)
     await chip.reset()
     records = [encode(parse(DRIVE_ALL)["rules"][0] | {"priority": 15 - i, "next_state": i,
-                                                     "cnt_imm": 17 * i}) for i in range(16)]
-    for i in (5, 0, 15, 1, 14, 2, 13, 3, 12, 4, 11, 6, 10, 7, 9, 8):
+                                                     "cnt_imm": 17 * i}) for i in range(12)]
+    for i in (5, 0, 11, 1, 10, 2, 9, 3, 8, 4, 7, 6):
         await chip.cmd(0x02, i, *records[i])
-    for i in (15, 0, 7, 7, 1, 14):
+    for i in (11, 0, 7, 7, 1, 10):
         data, ok = await chip.read((0x03, i, 0), 26)
         assert ok and data == records[i], i
     await chip.cmd(0x02, 9, *records[9])
-    for i in range(16):
+    for i in range(12):
         data, ok = await chip.read((0x03, i, 0), 26)
         assert ok and data == records[i], i
     await chip.cmd(0x05)
     s = await chip.status()
-    assert s["flags"] & 1 and s["valid"] == 0xFFFF and s["faults"] == 0
+    assert s["flags"] & 1 and s["valid"] == 0xFFF and s["faults"] == 0
 
 
 @cocotb.test(skip=GATES)

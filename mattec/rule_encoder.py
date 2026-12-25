@@ -11,7 +11,7 @@ FIELDS = [  # MSB first
 WIDTHS = dict(FIELDS)
 assert sum(WIDTHS.values()) == 208
 
-NUM_RULES = 16
+NUM_RULES = 12
 TRACE_DEPTH = 16
 REGS = ["t0_preset", "t1_preset", "tx_data", "cnt_compare", "initial_state",
         "uio_mode", "options"]

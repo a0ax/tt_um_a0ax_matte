@@ -3,7 +3,7 @@
 `default_nettype none
 
 module tt_um_a0ax_matte #(
-    parameter NUM_RULES = 16,          // 1..24
+    parameter NUM_RULES = 12,          // 1..24; 16 did not route (Metal3)
     parameter TRACE_DEPTH = 16,        // power of two, <= 32
     parameter TIMER_WIDTH = 24,        // <= 24
     parameter CLK_HZ = 60_000_000      // informational; timing is in cycles

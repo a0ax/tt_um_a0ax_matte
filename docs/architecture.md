@@ -17,10 +17,16 @@ The rule record layout is `matte_pkg.sv`, mirrored by `mattec/rule_encoder.py`.
 - SCLK <= clk/8.
 
 ## Rule store and trace wiring
-The 16 rule records form a ring (slot i loads slot i+1). WRITE_RULE rotates one full turn after
+The 12 rule records form a ring (slot i loads slot i+1). WRITE_RULE rotates one full turn after
 CS_N rises and inserts the record; READ_RULE turns the ring to the wanted record and back.
 This takes at most 16 clocks, inside one SPI byte, and the engine is held off while the ring is
 away from home. The trace buffer is a shift register for the same reason.
+
+## Why 12 rules
+With 16 rules the CI global route overflowed by 12,568, of which 12,310 were on Metal3, the only
+horizontal routing layer on this wide die (Metal3 88% used). 12 rules lowers routing demand by
+about 30% in a local comparison. `NUM_RULES` is a parameter; also change it in
+`mattec/rule_encoder.py` and the tests if you raise it.
 
 ## Deviations and clarifications
 1. `priority` is a SystemVerilog keyword; signals use other names. The field is unchanged.

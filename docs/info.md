@@ -1,6 +1,6 @@
 ## How it works
 
-MATTE has no program counter. Up to 16 rules are compared in parallel every clock against the
+MATTE has no program counter. Up to 12 rules are compared in parallel every clock against the
 5-bit protocol state, a 36-bit event vector and 15 synchronized inputs. Matching rules request
 actions, each resource is arbitrated separately (higher priority, then lower index), and all
 winners commit on the next clock edge. See `docs/architecture.md`.

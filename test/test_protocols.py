@@ -188,7 +188,8 @@ async def i2c(dut, ack, stretch, **regs):
     assert bits[:8] == [0xA0 >> i & 1 for i in range(7, -1, -1)] and bits[8] == (0 if ack else 1)
     await chip.to_config()
     # bit 1 (TRACE_OVERFLOW) is expected: a transaction has more than 16 edges
-    assert (await chip.status())["faults"] & ~2 == (0 if ack else 0x10)
+    assert (await chip.status())["faults"] & ~2 == 0
+    assert await chip.reg(7) & 1 == (0 if ack else 1), "ACK bit is left in SR_RX"
     periods = sorted(b - a for a, b in zip(rises, rises[1:]))
     return periods[0]
 

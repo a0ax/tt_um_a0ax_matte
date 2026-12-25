@@ -15,6 +15,9 @@
   "//": "Users have reported that values up to 80 worked well for them.",
   "PL_TARGET_DENSITY_PCT": 45,
 
+  "//": "AREA 2 synthesis passes global routing; the default AREA 0 netlist overflowed Metal3.",
+  "SYNTH_STRATEGY": "AREA 2",
+
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 16.66,

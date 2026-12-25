@@ -16,16 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: density35
-            set: '{"PL_TARGET_DENSITY_PCT": 35}'
-          - name: density65
-            set: '{"PL_TARGET_DENSITY_PCT": 65}'
-          - name: no-routability
-            set: '{"PL_ROUTABILITY_DRIVEN": false}'
-          - name: synth-area2
-            set: '{"SYNTH_STRATEGY": "AREA 2"}'
-          - name: rules8
-            set: '{"SYNTH_PARAMETERS": ["NUM_RULES=8"]}'
+          - name: rules16-area2
+            set: '{"SYNTH_STRATEGY": "AREA 2", "SYNTH_PARAMETERS": ["NUM_RULES=16"]}'
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7

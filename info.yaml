@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
   title:        "MATTE: Match-Action Timed Transaction Engine"
-  author:       "Alexander (a0ax)"
-  discord:      ""
-  description:  "Programmable protocol emulator: parallel event-condition-action rules instead of a CPU"
+  author:       "Alexander Weimer"
+  discord:      "a0a7"
+  description:  "Programmable, event-driven ASIC for emulating and testing digital protocols through parallel timed match-action rules"
   language:     "SystemVerilog"
   clock_hz:     60000000
   tiles: "8x4"

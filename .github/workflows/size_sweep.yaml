@@ -1,0 +1,112 @@
+# Temporary experiment: full hardening at several sizes. Put this file at
+# .github/workflows/size_sweep.yaml and push; delete it afterwards.
+# Green job = hardening succeeded. Numbers appear as notices on the run summary page.
+name: size_sweep
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/size_sweep.yaml]
+
+jobs:
+  harden:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # density must exceed utilization, so it rises with the rule count
+          - {name: rules16-40MHz, rules: 16, period: 25, density: 45}
+          - {name: rules20-40MHz, rules: 20, period: 25, density: 55}
+          - {name: rules24-40MHz, rules: 24, period: 25, density: 65}
+          - {name: rules12-50MHz, rules: 12, period: 20, density: 45}
+    name: ${{ matrix.name }}
+    env:
+      PDK: ihp-sg13cmos5l
+      TT_ARGS: --pdk ihp-sg13cmos5l
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          repository: TinyTapeout/tt-support-tools
+          ref: main
+          path: tt
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tt/requirements.txt
+
+      - name: Apply variant
+        env:
+          RULES: ${{ matrix.rules }}
+          PERIOD: ${{ matrix.period }}
+          DENSITY: ${{ matrix.density }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = json.load(open("src/config.json"))
+          cfg.update(SYNTH_PARAMETERS=["NUM_RULES=" + os.environ["RULES"]],
+                     CLOCK_PERIOD=float(os.environ["PERIOD"]),
+                     PL_TARGET_DENSITY_PCT=int(os.environ["DENSITY"]))
+          json.dump(cfg, open("src/config.json", "w"), indent=2)
+          PY
+
+      - name: Install tools
+        run: pip install -r tt/requirements.txt librelane==3.1.0
+
+      - name: Harden
+        id: harden
+        timeout-minutes: 330
+        run: |
+          ./tt/tt_tool.py --create-user-config $TT_ARGS
+          ./tt/tt_tool.py --harden $TT_ARGS
+
+      - name: Report
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+          PERIOD: ${{ matrix.period }}
+          RESULT: ${{ steps.harden.outcome }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re
+          def step_number(path):
+              m = re.match(r"(\d+)", path.split("/")[2])
+              return int(m[1]) if m else 0
+          metrics = {}
+          for f in sorted(glob.glob("runs/wokwi/*/state_out.json"), key=step_number):
+              metrics.update(json.load(open(f)).get("metrics", {}))
+          out = ["hardening: " + os.environ["RESULT"]]
+          ws = metrics.get("timing__setup__ws__corner:nom_slow_1p08V_125C")
+          if ws is not None:
+              out.append(f"slow-corner setup slack {float(ws):.2f} ns, "
+                         f"shortest period about {float(os.environ['PERIOD']) - float(ws):.2f} ns")
+          for label, key in (("hold slack", "timing__hold__ws"),
+                             ("utilization", "design__instance__utilization"),
+                             ("routing DRC errors", "route__drc_errors"),
+                             ("Magic DRC errors", "magic__drc_error__count"),
+                             ("LVS errors", "design__lvs_error__count")):
+              if key in metrics:
+                  out.append(f"{label}: {metrics[key]}")
+          for f in glob.glob("runs/wokwi/*globalrouting*/*.log"):
+              rows = [l for l in open(f, errors="replace").read().splitlines()
+                      if re.match(r"(Metal3|Total) ", l)]
+              out += rows[-2:]
+          text = "\n".join(out)
+          print(f"::notice title={os.environ['NAME']}::" + text.replace("%", "%25").replace("\n", "%0A"))
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(
+              f"### {os.environ['NAME']}\n```\n{text}\n```\n")
+          PY
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reports-${{ matrix.name }}
+          path: |
+            runs/wokwi/final/metrics.json
+            runs/wokwi/resolved.json
+          if-no-files-found: ignore

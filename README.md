@@ -3,7 +3,7 @@
 # MATTE: Match-Action Timed Transaction Engine
 
 A programmable protocol emulator for Tiny Tapeout (IHP CMOS5L, 8x4 tiles). Protocols are
-YAML rule tables as opposed to RTL: UART, SPI, I2C and 1-Wire examples run on the same hardware.
+YAML rule tables, not RTL: UART, SPI, I2C and 1-Wire examples run on the same hardware.
 
 ```sh
 pip install -r test/requirements.txt           # plus Icarus Verilog

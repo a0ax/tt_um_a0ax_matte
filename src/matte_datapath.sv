@@ -56,6 +56,16 @@ module matte_datapath #(parameter TIMER_WIDTH = 24) (
                        cnt_op == 3'd2 ? cnt + 8'd1 :
                        cnt_op == 3'd3 ? cnt - 8'd1 : 8'd0;
 
+  // Flags are compared for every operation in parallel, from registers, then selected.
+  // This keeps the adder out of the path after arbitration.
+  wire inc_match = (cnt + 8'd1) == cnt_compare;
+  wire dec_match = (cnt - 8'd1) == cnt_compare;
+  wire match_next = cnt_op == 3'd1 ? cnt_imm == cnt_compare :
+                    cnt_op == 3'd2 ? inc_match : cnt_op == 3'd3 && dec_match;
+  wire zero_next = cnt != 8'd0 &&
+                   (cnt_op == 3'd1 ? cnt_imm == 8'd0 : cnt_op == 3'd2 ? cnt == 8'hFF :
+                    cnt_op == 3'd3 ? cnt == 8'd1 : cnt_op == 3'd4);
+
   always_ff @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       state <= '0; sr_tx <= '0; sr_rx <= '0; cnt <= '0;
@@ -67,8 +77,8 @@ module matte_datapath #(parameter TIMER_WIDTH = 24) (
       state_changed <= 1'b0; cnt_match <= 1'b0; cnt_zero <= 1'b0;
     end else begin
       state_changed <= active && st_we && st_next != state;
-      cnt_match <= cnt_go && cnt_op != 3'd4 && cnt_new == cnt_compare;
-      cnt_zero <= cnt_go && cnt != 8'd0 && cnt_new == 8'd0;
+      cnt_match <= cnt_go && match_next;
+      cnt_zero <= cnt_go && zero_next;
       if (active) begin
         if (st_we) state <= st_next;
         case (tx_op)

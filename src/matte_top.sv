@@ -54,7 +54,11 @@ module tt_um_a0ax_matte #(
   wire [47:0] trace_entry;
   wire trace_rd_valid, trace_frozen, trace_overflow, trace_sat, trace_overwrite;
 
-  wire active = run_en & ~cfg_mode & ena & ~bank_busy;
+  logic ena_q;  // registered: keeps the pad out of the match-to-commit path
+  always_ff @(posedge clk or negedge rstn)
+    if (!rstn) ena_q <= 1'b0;
+    else       ena_q <= ena;
+  wire active = run_en & ~cfg_mode & ena_q & ~bank_busy;
   wire [7:0] status0 = {cfg_mode, faults[2], trace_overflow, trace_frozen,
                         trace_count != 6'd0, active, run_en, program_valid};
 
@@ -88,7 +92,8 @@ module tt_um_a0ax_matte #(
       .rules(rules), .valid(rule_valid), .fired(rule_fired), .active(active),
       .state(state), .events(events), .level(level), .match(match));
 
-  wire st_we, conflict;
+  wire st_we;
+  wire [22:0] conflicts;
   wire [4:0] st_next;
   wire [1:0] t0_cmd, t1_cmd, trc_cmd;
   wire [2:0] tx_op, rx_op, cnt_op;
@@ -100,7 +105,7 @@ module tt_um_a0ax_matte #(
       .sr_tx(sr_tx), .st_we(st_we), .st_next(st_next), .t0_cmd(t0_cmd), .t1_cmd(t1_cmd),
       .tx_op(tx_op), .rx_op(rx_op), .rx_sel(rx_sel), .cnt_op(cnt_op), .cnt_imm(cnt_imm),
       .uo_we(uo_we), .uo_d(uo_d), .uio_we(uio_we), .uio_d(uio_d), .uio_oe_d(uio_oe_d),
-      .trc_cmd(trc_cmd), .fault_set(rule_fault_set), .conflict(conflict));
+      .trc_cmd(trc_cmd), .fault_set(rule_fault_set), .conflicts(conflicts));
 
   wire [7:0] uo_q, uio_q, uio_oe_q;
   matte_datapath #(.TIMER_WIDTH(TIMER_WIDTH)) u_dp (
@@ -123,22 +128,49 @@ module tt_um_a0ax_matte #(
       assign in_only[i] = uio_mode[2*i +: 2] == 2'd3;
     end
   endgenerate
-  wire illegal = |(uio_we & uio_oe_d & in_only);
-  wire [7:0] engine_set = active ? (rule_fault_set | {4'd0, illegal, 2'd0, conflict}) : 8'd0;
-  wire [7:0] fault_now = engine_set | {5'd0, cfg_error, trace_overwrite, 1'b0};
+  // Observation stage. Fault flags and the trace are one clock behind the engine, so that
+  // match -> arbitrate -> conflict detect -> trace write is not a single-cycle path.
+  // Protocol state and pins are not delayed.
+  logic [7:0] obs_fset, obs_drive;
+  logic [22:0] obs_conf;
+  logic [6:0] obs_summary;
+  logic [14:0] obs_level;
+  logic [4:0] obs_state;
+  logic [1:0] obs_cmd;
+  logic obs_active, obs_changed;
+  always_ff @(posedge clk or negedge rstn)
+    if (!rstn) begin
+      obs_fset <= '0; obs_drive <= '0; obs_conf <= '0; obs_summary <= '0; obs_level <= '0; obs_state <= '0; obs_cmd <= '0;
+      obs_active <= 1'b0; obs_changed <= 1'b0;
+    end else begin
+      // conflicts and requests are already zero when inactive (nothing matches)
+      obs_fset    <= start ? 8'd0 : rule_fault_set;
+      obs_conf    <= start ? 23'd0 : conflicts;
+      obs_drive   <= start ? 8'd0 : uio_we & uio_oe_d;   // pins asked to drive
+      obs_active  <= active & ~start;
+      obs_changed <= |(rising | falling);
+      obs_level   <= level;
+      obs_state   <= state;
+      obs_cmd     <= trc_cmd;
+      obs_summary <= {trc_cmd == 2'd1, state_changed, cnt_match | cnt_zero,
+                      t1_zero, t0_zero, |falling, |rising};
+    end
+
+  wire illegal = |(obs_drive & in_only);
+  wire [7:0] obs_set = obs_fset | {4'd0, illegal, 2'd0, |obs_conf};
+  wire [7:0] fault_now = obs_set | {5'd0, cfg_error, trace_overwrite, 1'b0};
   always_ff @(posedge clk or negedge rstn)
     if (!rstn) faults <= '0;
     else        faults <= (clear_faults ? 8'd0 : faults) | fault_now;
   // TRACE_OVERFLOW and CFG_ERROR do not freeze the trace (see docs/architecture.md).
-  wire freezing = |(engine_set & ~faults & 8'hF9);
+  wire freezing = |(obs_set & ~faults & 8'hF9);
+  wire [7:0] summary = {freezing, obs_summary};
 
-  wire [7:0] summary = {freezing, trc_cmd == 2'd1, state_changed, cnt_match | cnt_zero,
-                        t1_zero, t0_zero, |falling, |rising};
   matte_trace #(.DEPTH(TRACE_DEPTH)) u_trace (
       .clk(clk), .rst_n(rstn), .new_session(start), .clear_trace(clear_trace),
-      .clear_faults(clear_faults), .enable(options[1]), .active(active),
-      .input_changed(|(rising | falling)), .freezing_fault(freezing), .cmd(trc_cmd),
-      .inputs(level), .state(state), .summary(summary), .rd_index(trace_index),
+      .clear_faults(clear_faults), .enable(options[1]), .active(obs_active),
+      .input_changed(obs_changed), .freezing_fault(freezing), .cmd(obs_cmd),
+      .inputs(obs_level), .state(obs_state), .summary(summary), .rd_index(trace_index),
       .rd_entry(trace_entry), .rd_valid(trace_rd_valid), .count(trace_count),
       .frozen(trace_frozen), .overflow(trace_overflow), .saturated(trace_sat),
       .overwrite(trace_overwrite));

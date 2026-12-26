@@ -29,6 +29,8 @@ about 30% in a local comparison. `NUM_RULES` is a parameter; also change it in
 `mattec/rule_encoder.py` and the tests if you raise it.
 
 ## Deviations and clarifications
+0. Fault flags, FAULT_TO_UO7 and trace capture lag the engine by one clock (timing closure).
+   `ena` reaches the engine through a register. Protocol pins and state are not delayed.
 1. `priority` is a SystemVerilog keyword; signals use other names. The field is unchanged.
 2. TRACE_OVERFLOW and CFG_ERROR do not freeze the trace. Otherwise the ring could not wrap.
    Freezing is triggered by a flag going from 0 to 1 while running.

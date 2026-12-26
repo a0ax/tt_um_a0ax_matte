@@ -9,6 +9,6 @@ mkdir -p ../build
 cat $CELLS | sed -E '/^[[:space:]]*specify/,/endspecify/d; /^[[:space:]]*wire[^;]*delayed_[^;]*;/d; s/delayed_//g' > ../build/cells_func.v
 CELLS="$PWD/../build/cells_func.v"
 export GATES=yes
-make -B SIM_BUILD=sim_build/gl VERILOG_SOURCES="$CELLS $PWD/../build/netlist_16.v $PWD/tb.v" \
+make -B SIM_BUILD=sim_build/gl VERILOG_SOURCES="$CELLS $PWD/../build/netlist_${N:-12}.v $PWD/tb.v" \
      COMPILE_ARGS="-g2012 -DFUNCTIONAL -DSIM"
 python3 -m cocotb_tools.check_results results.xml

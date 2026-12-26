@@ -33,6 +33,7 @@ class Model:
         self.state_changed = self.cnt_match = self.cnt_zero = 0
         self.zero = [0, 0]
         self.fired = set()
+        self.obs = None  # fault/trace observation stage
         self.trace, self.ts = [], 0
         self.man_frz = self.overflow = self.saturated = self.sat_now = False
 
@@ -60,6 +61,32 @@ class Model:
             out |= d << i
             oe |= e << i
         return uo, out, oe
+
+    def _observe(self, obs):
+        """Fault flags and trace work on the previous cycle's snapshot."""
+        engine_set, active, changed, level, state, cmd, summary = obs or (0,) * 7
+        freezing = bool(engine_set & ~self.faults & 0xF9)
+        frozen = self.man_frz or self.fault_frz
+        capture = (self.regs["options"] >> 1 & 1 and active and not frozen and
+                   (changed or freezing or cmd == 1))
+        overwrite = capture and len(self.trace) == self.depth
+        delta = min(self.ts + 1, 0xFFFF)
+        if capture:
+            entry = delta << 32 | level << 17 | state << 12 | (freezing << 7 | summary) << 4
+            self.trace = (self.trace + [entry])[-self.depth:]
+            self.saturated |= self.sat_now
+            self.overflow |= bool(overwrite)
+            self.ts, self.sat_now = 0, False
+        elif active:
+            self.sat_now |= self.ts == 0xFFFF
+            self.ts = delta
+        if freezing:
+            self.fault_frz = True
+        if active and cmd == 2:
+            self.man_frz = True
+        elif active and cmd == 3:
+            self.man_frz = False
+        self.faults |= engine_set | int(overwrite) << 1
 
     def step(self, ui, uio_in):
         """Advance one rising clock edge with the given pad values."""
@@ -130,35 +157,12 @@ class Model:
         engine_set |= int(conflict) | int(illegal) << 3
         if not active:
             engine_set = 0
-        freezing = bool(engine_set & ~self.faults & 0xF9)
-
-        # ---- trace (uses the pre-commit snapshot) ----
         cmd = w_trc["trace_cmd"] if w_trc else 0
-        frozen = self.man_frz or self.fault_frz
-        changed = bool(rise or fall)
-        capture = (self.regs["options"] >> 1 & 1 and active and not frozen and
-                   (changed or freezing or cmd == 1))
-        overwrite = capture and len(self.trace) == self.depth
-        summary = (freezing << 7 | (cmd == 1) << 6 | self.state_changed << 5 |
+        summary = ((cmd == 1) << 6 | self.state_changed << 5 |
                    (self.cnt_match | self.cnt_zero) << 4 | self.zero[1] << 3 |
                    self.zero[0] << 2 | bool(fall) << 1 | bool(rise))
-        delta = min(self.ts + 1, 0xFFFF)
-        if capture:
-            entry = delta << 32 | level << 17 | self.state << 12 | summary << 4
-            self.trace = (self.trace + [entry])[-self.depth:]
-            self.saturated |= self.sat_now
-            self.overflow |= bool(overwrite)
-            self.ts, self.sat_now = 0, False
-        elif active:
-            self.sat_now |= self.ts == 0xFFFF
-            self.ts = delta
-        if freezing:
-            self.fault_frz = True
-        if active and cmd == 2:
-            self.man_frz = True
-        elif active and cmd == 3:
-            self.man_frz = False
-        self.faults |= engine_set | int(overwrite) << 1
+        self._observe(self.obs)
+        self.obs = (engine_set, active, bool(rise or fall), level, self.state, cmd, summary)
 
         # ---- datapath commit ----
         sc = bool(active and w_state and w_state["next_state"] != self.state)

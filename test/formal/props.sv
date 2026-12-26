@@ -37,12 +37,13 @@ endmodule
 
 module f_arbiter (input wire [623:0] rules, input wire [2:0] match, input wire inject,
                   input wire [7:0] sr);
-  wire st_we, conflict;
+  wire st_we;
+  wire [22:0] conflicts;
   wire [4:0] st_next;
   wire [7:0] uo_we, uo_d;
   matte_arbiter #(.NUM_RULES(3)) dut (.rules(rules), .match(match),
       .inject_en(inject), .sr_tx(sr), .st_we(st_we), .st_next(st_next), .uo_we(uo_we),
-      .uo_d(uo_d), .conflict(conflict));
+      .uo_d(uo_d), .conflicts(conflicts));
 
   // independent reference: scan from the highest priority, lowest index
   reg found;
@@ -68,7 +69,7 @@ module f_arbiter (input wire [623:0] rules, input wire [2:0] match, input wire i
   always @* begin
     assert (st_we == found);
     if (found) assert (st_next == ref_next);
-    if (writers > 1) assert (conflict);
+    if (writers > 1) assert (|conflicts);
   end
 endmodule
 

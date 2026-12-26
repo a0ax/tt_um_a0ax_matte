@@ -19,7 +19,7 @@ module matte_rule_bank #(parameter NUM_RULES = 16) (
     output logic [NUM_RULES-1:0]    valid,
     output logic [NUM_RULES-1:0]    fired,
     output wire [207:0]             rdata,     // slot 0
-    output wire                     busy,      // ring not in its home position
+    output logic                    busy,      // ring not home (registered for timing)
     output wire [NUM_RULES-1:0]     ovr,
     output wire                     unsorted    // a later valid slot has higher priority
 );
@@ -31,7 +31,9 @@ module matte_rule_bank #(parameter NUM_RULES = 16) (
   wire turn = writing || pos != target;
   wire [207:0] back = (writing && pos == idx) ? wdata : mem[0];
   assign rdata = mem[0];
-  assign busy = writing || pos != 5'd0;
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) busy <= 1'b0;
+    else        busy <= writing || pos != 5'd0;
 
   always_ff @(posedge clk or negedge rst_n)
     if (!rst_n) begin pos <= '0; writing <= 1'b0; end

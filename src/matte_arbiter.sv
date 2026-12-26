@@ -24,7 +24,7 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
     output wire  [7:0]  uio_oe_d,
     output logic [1:0]  trc_cmd,
     output logic [7:0]  fault_set,
-    output wire         conflict
+    output wire [22:0]  conflicts   // per resource; OR-ed after a register
 );
   localparam N = NUM_RULES;
 
@@ -128,7 +128,7 @@ module matte_arbiter #(parameter NUM_RULES = 16) (
   assign uo_we = p_we[15:8];
   assign uo_d = p_d[15:8];
 
-  assign conflict = |(q_st & pre(q_st)) | |(q_t0 & pre(q_t0)) | |(q_t1 & pre(q_t1)) |
-                    |(q_tx & pre(q_tx)) | |(q_rx & pre(q_rx)) | |(q_cnt & pre(q_cnt)) |
-                    |(q_trc & pre(q_trc)) | |p_conf | |p_dup;
+  assign conflicts = {|(q_st & pre(q_st)), |(q_t0 & pre(q_t0)), |(q_t1 & pre(q_t1)),
+                      |(q_tx & pre(q_tx)), |(q_rx & pre(q_rx)), |(q_cnt & pre(q_cnt)),
+                      |(q_trc & pre(q_trc)), p_conf | p_dup};
 endmodule

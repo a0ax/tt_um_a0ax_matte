@@ -1,9 +1,9 @@
 # UART 8N1 receiver, 115200 baud, RXD on ui0. A framing error sets USER_ASSERT_0.
 # uo1 toggles high after each good byte; read the byte from register 0x07.
-program: {name: uart_rx, clock_hz: 60000000, initial_state: INIT}
+program: {name: uart_rx, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, IDLE: 1, START: 2, DATA: 3, STOP: 4}
 registers:
-  t0: {cycles: 258}            # half a bit
+  t0: {cycles: 171}            # half a bit
   t1: {period: 8.680555us}     # one bit
   cnt_compare: 8
 rules:

@@ -1,5 +1,5 @@
 # UART 8N1 transmitter, 115200 baud, TXD on uo0, LSB first.
-program: {name: uart_tx, clock_hz: 60000000, initial_state: INIT}
+program: {name: uart_tx, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, IDLE: 1, DATA: 2, STOP: 3, DONE: 4}
 registers:
   t0: {period: 8.680555us}

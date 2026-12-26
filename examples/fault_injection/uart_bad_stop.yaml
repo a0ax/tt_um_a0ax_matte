@@ -1,7 +1,7 @@
 # Fault injection: a UART transmitter whose stop bit is corrupted when ui1 is high.
 # The device under test reports the framing error on ui2; MATTE flags it and
 # freezes the trace. ui1 low gives a valid transaction.
-program: {name: uart_fault_injection, clock_hz: 60000000, initial_state: INIT}
+program: {name: uart_fault_injection, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, IDLE: 1, DATA: 2, STOP: 3, DONE: 4}
 options: {fault_injection: true}
 registers:

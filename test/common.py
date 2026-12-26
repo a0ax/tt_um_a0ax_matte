@@ -22,7 +22,7 @@ class Chip:
     async def reset(self):
         import cocotb
         d = self.dut
-        cocotb.start_soon(Clock(d.clk, 16666, unit="ps").start())
+        cocotb.start_soon(Clock(d.clk, 25, unit="ns").start())
         d.ena.value, d.ui_in.value, d.uio_in.value = 1, 0x84, 0
         d.rst_n.value = 0
         await ClockCycles(d.clk, 5)

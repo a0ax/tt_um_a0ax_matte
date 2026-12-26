@@ -5,7 +5,7 @@ project:
   discord:      "a0a7"
   description:  "Programmable, event-driven ASIC for emulating and testing digital protocols through parallel timed match-action rules"
   language:     "SystemVerilog"
-  clock_hz:     60000000
+  clock_hz:     40000000
   tiles: "8x4"
   top_module:  "tt_um_a0ax_matte"
   source_files:

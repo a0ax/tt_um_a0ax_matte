@@ -12,7 +12,7 @@ winners commit on the next clock edge. See `docs/architecture.md`.
    `ui[2]` (CS_N), `uo[0]` (MISO), then START. `mattec upload file.yaml --start` does this.
 3. Drive `ui[7]` low. The program starts running.
 
-`examples/uart/uart_tx.yaml` should send 0x5A on `uo[0]` at 115200 baud with a 60 MHz clock.
+`examples/uart/uart_tx.yaml` should send 0x5A on `uo[0]` at 115200 baud with a 40 MHz clock.
 
 ## External hardware
 

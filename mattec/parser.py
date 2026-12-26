@@ -172,7 +172,7 @@ def parse(source):
     _check_keys(doc, ["program", "states", "pin_modes", "options", "registers", "rules"], "top")
     prog = doc.get("program") or {}
     _check_keys(prog, ["name", "clock_hz", "initial_state"], "program")
-    clock = int(prog.get("clock_hz", 60_000_000))
+    clock = int(prog.get("clock_hz", 40_000_000))
     states = doc.get("states") or {}
     if not states:
         raise CompileError("no states defined")

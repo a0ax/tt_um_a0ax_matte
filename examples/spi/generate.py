@@ -7,7 +7,7 @@ def controller(cpol, cpha):
     idle, act = cpol, 1 - cpol
     lead, trail = [f"sclk={act}"], [f"sclk={idle}"]
     head = f"""# SPI controller mode {cpol * 2 + cpha}: SCLK=uo0 MOSI=uo1 CS_N=uo2 MISO=ui0, MSB first.
-program: {{name: spi_controller_mode{cpol * 2 + cpha}, clock_hz: 60000000, initial_state: INIT}}
+program: {{name: spi_controller_mode{cpol * 2 + cpha}, clock_hz: 40000000, initial_state: INIT}}
 states: {{INIT: 0, SETUP: 1, LOW: 2, HIGH: 3, {"TAIL: 4, " if cpha == 0 else ""}END: 5, DONE: 6}}
 registers: {{t0: {{period: 500ns}}, tx_data: 0xA7, cnt_compare: 8}}
 rules:
@@ -41,7 +41,7 @@ def target(cpol, cpha):
     sample_edge, shift_edge = (lead, trail) if cpha == 0 else (trail, lead)
     first = "ARM" if cpha == 0 else "XFER"
     text = f"""# SPI target mode {cpol * 2 + cpha}: SCLK=ui0 MOSI=ui1 CS_N=ui2 MISO=uo0, MSB first.
-program: {{name: spi_target_mode{cpol * 2 + cpha}, clock_hz: 60000000, initial_state: IDLE}}
+program: {{name: spi_target_mode{cpol * 2 + cpha}, clock_hz: 40000000, initial_state: IDLE}}
 states: {{IDLE: 0, {"ARM: 1, " if cpha == 0 else ""}XFER: 2}}
 registers: {{tx_data: 0x3C}}
 rules:

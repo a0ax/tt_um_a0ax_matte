@@ -6,7 +6,7 @@ module tt_um_a0ax_matte #(
     parameter NUM_RULES = 12,          // 1..24; 16 did not route (Metal3)
     parameter TRACE_DEPTH = 16,        // power of two, <= 32
     parameter TIMER_WIDTH = 24,        // <= 24
-    parameter CLK_HZ = 60_000_000      // informational; timing is in cycles
+    parameter CLK_HZ = 40_000_000      // informational; timing is in cycles
 ) (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,

@@ -1,5 +1,5 @@
 # SPI controller mode 2: SCLK=uo0 MOSI=uo1 CS_N=uo2 MISO=ui0, MSB first.
-program: {name: spi_controller_mode2, clock_hz: 60000000, initial_state: INIT}
+program: {name: spi_controller_mode2, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, SETUP: 1, LOW: 2, HIGH: 3, TAIL: 4, END: 5, DONE: 6}
 registers: {t0: {period: 500ns}, tx_data: 0xA7, cnt_compare: 8}
 rules:

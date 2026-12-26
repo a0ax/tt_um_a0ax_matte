@@ -3,7 +3,7 @@ import cocotb
 
 from common import Chip, example
 
-BIT = 521  # 115200 baud at 60 MHz (60e6/115200 = 520.8)
+BIT = 347  # 115200 baud at 40 MHz (40e6/115200 = 347.2)
 
 
 def uart_wave(byte, stop=1):
@@ -197,7 +197,7 @@ async def i2c(dut, ack, stretch, **regs):
 @cocotb.test()
 async def i2c_100k_ack(dut):
     period = await i2c(dut, ack=True, stretch=0)
-    assert period >= 600, f"faster than 100 kHz: {period} cycles"
+    assert period >= 400, f"faster than 100 kHz: {period} cycles"
 
 
 @cocotb.test()
@@ -207,8 +207,8 @@ async def i2c_clock_stretch_and_nack(dut):
 
 @cocotb.test()
 async def i2c_400k(dut):
-    period = await i2c(dut, ack=True, stretch=0, t0_preset=63, t1_preset=21)
-    assert period >= 150, f"faster than 400 kHz: {period} cycles"
+    period = await i2c(dut, ack=True, stretch=0, t0_preset=42, t1_preset=14)
+    assert period >= 100, f"faster than 400 kHz: {period} cycles"
 
 
 @cocotb.test()
@@ -225,14 +225,14 @@ async def onewire(dut):
             low_for += 1
         elif low_for:
             lows.append(low_for)
-            if low_for > 28000:                 # presence: 30 us later, 120 us long
-                pull_from, pull_to = cycle + 1800, cycle + 9000
+            if low_for > 18600:                 # presence: 30 us later, 120 us long
+                pull_from, pull_to = cycle + 1200, cycle + 6000
             low_for = 0
         line = 0 if master_low or pull_from <= cycle < pull_to else 1
-    assert lows[0] >= 28800, "reset shorter than 480 us"
+    assert lows[0] >= 19200, "reset shorter than 480 us"
     slots = lows[1:]
     assert len(slots) == 8
-    assert [int(n < 900) for n in slots] == [0xCC >> i & 1 for i in range(8)], slots
+    assert [int(n < 600) for n in slots] == [0xCC >> i & 1 for i in range(8)], slots
     await chip.to_config()
     s = await chip.status()
     assert s["faults"] & ~2 == 0 and s["state"] == 7

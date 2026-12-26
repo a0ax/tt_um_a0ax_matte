@@ -28,6 +28,10 @@ horizontal routing layer on this wide die (Metal3 88% used). 12 rules lowers rou
 about 30% in a local comparison. `NUM_RULES` is a parameter; also change it in
 `mattec/rule_encoder.py` and the tests if you raise it.
 
+## Clock
+40 MHz (25 ns). The specification's 60 MHz target did not meet setup timing in the slow corner
+(the first routed design needed 22.76 ns). Programs must use `clock_hz: 40000000`.
+
 ## Deviations and clarifications
 0. Fault flags, FAULT_TO_UO7 and trace capture lag the engine by one clock (timing closure).
    `ena` reaches the engine through a register. Protocol pins and state are not delayed.

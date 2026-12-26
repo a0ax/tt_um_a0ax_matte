@@ -1,6 +1,6 @@
 # 1-Wire controller on uio2: reset, presence detect, write one byte (0xCC, Skip ROM).
 # A missing presence pulse sets USER_ASSERT_0. Long delays count T0 periods in CNT.
-program: {name: onewire_write, clock_hz: 60000000, initial_state: INIT}
+program: {name: onewire_write, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, RESET: 1, PRESENCE: 2, WAIT: 3, RECOVER: 4, SLOT: 5, HOLD: 6, DONE: 7}
 pin_modes: {uio2: open_drain}
 registers:

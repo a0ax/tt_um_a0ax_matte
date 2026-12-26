@@ -102,9 +102,9 @@ def test_rejected(source):
 
 def test_timing_rounds_up():
     p = parse(program(GO, "registers: {t0: {time: 100ns}, t1: {period: 100ns}}"))
-    assert (p["regs"]["t0_preset"], p["regs"]["t1_preset"]) == (6, 5)
+    assert (p["regs"]["t0_preset"], p["regs"]["t1_preset"]) == (4, 3)
     p = parse(program(GO, "registers: {t0: {time: 101ns}}"))
-    assert p["regs"]["t0_preset"] == 7
+    assert p["regs"]["t0_preset"] == 5
 
 
 def test_sorting_and_expansion():

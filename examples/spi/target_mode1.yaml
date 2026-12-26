@@ -1,5 +1,5 @@
 # SPI target mode 1: SCLK=ui0 MOSI=ui1 CS_N=ui2 MISO=uo0, MSB first.
-program: {name: spi_target_mode1, clock_hz: 60000000, initial_state: IDLE}
+program: {name: spi_target_mode1, clock_hz: 40000000, initial_state: IDLE}
 states: {IDLE: 0, XFER: 2}
 registers: {tx_data: 0x3C}
 rules:

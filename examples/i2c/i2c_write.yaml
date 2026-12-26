@@ -3,7 +3,7 @@
 # The counter runs down from 9: 1 marks the ACK slot, 0 its end.
 # Read register 0x07 afterwards: bit 0 is the ACK bit (0 = ACK, 1 = NACK).
 # 100 kHz; for 400 kHz use t0: 1.05us, t1: 350ns.
-program: {name: i2c_write, clock_hz: 60000000, initial_state: INIT}
+program: {name: i2c_write, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
          ACK_LOW: 6, STOP_LOW: 7, STOP_SETUP: 8, STOP_HIGH: 9, DONE: 10}
 pin_modes: {uio0: open_drain, uio1: open_drain}

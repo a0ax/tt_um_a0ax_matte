@@ -2,9 +2,9 @@
 
 # MATTE (Match-action Timed Transaction Engine) 
 
-MATTE is a programmable protocol emulator for Tiny Tapeout with built-in support for fault injection, timing assertions and trace capture. These use the same parallel rules that implement the protocol, which means no separate debug hardware is needed to define a fault or a check.
+MATTE is a programmable protocol emulator for Tiny Tapeout with built-in support for fault injection, timing assertions and trace capture. These use the same rulesets that implement the protocol itself, which means no separate debug hardware is needed to define a fault/check.
 
-This is a submission to the Jane Street Tiny Tapeout Protocol Emulator Competition, built for the IHP 130nm CMOS5L process.
+This is a submission to the Jane Street Tiny Tapeout Protocol Emulator Competition using the IHP 130nm CMOS5L process.
 
 ```sh
 pip install -r test/requirements.txt           # plus Icarus Verilog

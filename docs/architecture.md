@@ -17,20 +17,27 @@ The rule record layout is `matte_pkg.sv`, mirrored by `mattec/rule_encoder.py`.
 - SCLK <= clk/8.
 
 ## Rule store and trace wiring
-The 12 rule records form a ring (slot i loads slot i+1). WRITE_RULE rotates one full turn after
+The 16 rule records form a ring (slot i loads slot i+1). WRITE_RULE rotates one full turn after
 CS_N rises and inserts the record; READ_RULE turns the ring to the wanted record and back.
 This takes at most 16 clocks, inside one SPI byte, and the engine is held off while the ring is
 away from home. The trace buffer is a shift register for the same reason.
 
-## Why 12 rules
-With 16 rules the CI global route overflowed by 12,568, of which 12,310 were on Metal3, the only
-horizontal routing layer on this wide die (Metal3 88% used). 12 rules lowers routing demand by
-about 30% in a local comparison. `NUM_RULES` is a parameter; also change it in
-`mattec/rule_encoder.py` and the tests if you raise it.
+## Rule count
+16 rules, as specified. CI hardening at 40 MHz (before the multi-byte transmit change) gave
++0.57 ns slow-corner slack and 47.6% utilization. 20 rules met timing with only 0.02 ns to
+spare; 24 missed by 5.36 ns. The default synthesis strategy did not route, hence `AREA 2`.
 
 ## Clock
 40 MHz (25 ns). The specification's 60 MHz target did not meet setup timing in the slow corner
 (the first routed design needed 22.76 ns). Programs must use `clock_hz: 40000000`.
+
+## Multi-byte transmit and one-byte reads (extension)
+- TX_DATA holds up to four bytes, [7:0] first. `tx_op` 1 (load) takes the first; `tx_op` 5
+  (load_next) takes the following ones. START rewinds.
+- OPTIONS bit 3 makes "bytes left" readable as the level of `ui6` (the pad is ignored by rule
+  level matching). Bits 5:4 are the number of bytes minus one.
+- SR_RX is 9 bits, so a received byte and its ACK slot both fit (register 0x07).
+- I2C limits: one byte per read, no repeated START, NACK does not abort a write.
 
 ## Deviations and clarifications
 0. Fault flags, FAULT_TO_UO7 and trace capture lag the engine by one clock (timing closure).

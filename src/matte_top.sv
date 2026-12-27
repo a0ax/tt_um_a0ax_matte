@@ -3,7 +3,7 @@
 `default_nettype none
 
 module tt_um_a0ax_matte #(
-    parameter NUM_RULES = 12,          // 1..24; 16 did not route (Metal3)
+    parameter NUM_RULES = 16,          // 1..24; 24 misses 40 MHz timing
     parameter TRACE_DEPTH = 16,        // power of two, <= 32
     parameter TIMER_WIDTH = 24,        // <= 24
     parameter CLK_HZ = 40_000_000      // informational; timing is in cycles
@@ -46,9 +46,14 @@ module tt_um_a0ax_matte #(
   wire [NUM_RULES-1:0] rule_valid, rule_fired, rule_ovr, match;
   wire rule_unsorted, bank_busy;
   wire [23:0] t0_preset, t1_preset;
-  wire [7:0] tx_data, cnt_compare, sr_tx, sr_rx, cnt, trace_index;
+  wire [31:0] tx_data;
+  wire [8:0] sr_rx;
+  wire [7:0] cnt_compare, sr_tx, cnt, trace_index;
+  wire tx_more;
   wire [15:0] uio_mode;
-  wire [2:0] options;   // 0 FAULT_TO_UO7, 1 TRACE_ENABLE, 2 FAULT_INJECTION_ENABLE
+  // 0 FAULT_TO_UO7, 1 TRACE_ENABLE, 2 FAULT_INJECTION_ENABLE, 3 TX_MORE_TO_UI6,
+  // 5:4 number of TX_DATA bytes minus one
+  wire [5:0] options;
   logic [7:0] faults;
   wire [5:0] trace_count;
   wire [47:0] trace_entry;
@@ -88,9 +93,12 @@ module tt_um_a0ax_matte #(
   wire [35:0] events = {active, state_changed, cnt_match, cnt_zero, t1_zero, t0_zero,
                         falling, rising};
 
+  // Like FAULT_TO_UO7: rules can test "more TX bytes left" as the level of ui6.
+  wire [14:0] match_level = {level[14:7], options[3] ? tx_more : level[6], level[5:0]};
+
   matte_matcher #(.NUM_RULES(NUM_RULES)) u_match (
       .rules(rules), .valid(rule_valid), .fired(rule_fired), .active(active),
-      .state(state), .events(events), .level(level), .match(match));
+      .state(state), .events(events), .level(match_level), .match(match));
 
   wire st_we;
   wire [22:0] conflicts;
@@ -111,7 +119,8 @@ module tt_um_a0ax_matte #(
   matte_datapath #(.TIMER_WIDTH(TIMER_WIDTH)) u_dp (
       .clk(clk), .rst_n(rstn), .start(start), .active(active), .initial_state(initial_state),
       .t0_preset(t0_preset), .t1_preset(t1_preset), .tx_data(tx_data),
-      .cnt_compare(cnt_compare), .level(level), .st_we(st_we), .st_next(st_next),
+      .cnt_compare(cnt_compare), .level(level), .tx_last(options[5:4]), .tx_more(tx_more),
+      .st_we(st_we), .st_next(st_next),
       .t0_cmd(t0_cmd), .t1_cmd(t1_cmd), .tx_op(tx_op), .rx_op(rx_op), .rx_sel(rx_sel),
       .cnt_op(cnt_op), .cnt_imm(cnt_imm), .uo_we(uo_we), .uo_d(uo_d), .uio_we(uio_we),
       .uio_d(uio_d), .uio_oe_d(uio_oe_d), .state(state), .sr_tx(sr_tx), .sr_rx(sr_rx),

@@ -11,11 +11,11 @@ FIELDS = [  # MSB first
 WIDTHS = dict(FIELDS)
 assert sum(WIDTHS.values()) == 208
 
-NUM_RULES = 12
+NUM_RULES = 16
 TRACE_DEPTH = 16
 REGS = ["t0_preset", "t1_preset", "tx_data", "cnt_compare", "initial_state",
         "uio_mode", "options"]
-REG_WIDTHS = [24, 24, 8, 8, 5, 16, 3]
+REG_WIDTHS = [24, 24, 32, 8, 5, 16, 6]
 
 
 def blank_rule():

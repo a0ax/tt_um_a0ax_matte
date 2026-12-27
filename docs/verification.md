@@ -2,7 +2,7 @@
 
 ## Simulation (`make test`, `make random`)
 RTL is compared with `mattec.reference_model` on every clock of the protocol and random tests.
-Covers UART TX/RX, SPI controller and target (modes 0-3), I2C write (100/400 kHz, stretching,
+Covers UART TX/RX, SPI controller and target (modes 0-3), I2C write and read (100/400 kHz, stretching,
 NACK), 1-Wire write, fault injection with trace readback, and random rule tables.
 
 ## Formal (`make formal`)
@@ -12,7 +12,7 @@ datapath shift/counter semantics, SPI quiet outside configuration mode, reset st
 There is no whole-chip proof.
 
 ## Mutation (`make mutation`)
-8 of 8 injected bugs were detected (run before the ring rule store).
+8 of 8 injected bugs were detected 
 
 ## Physical status: NOT CLOSED
 The GDS workflow has not completed. The run with the flop-array rule bank was cancelled at the

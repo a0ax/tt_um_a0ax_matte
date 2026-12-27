@@ -47,7 +47,7 @@ def describe(r, state_names=None):
         if r[t + "_cmd"]:
             then.append(f"{t}.{cmds[r[t + '_cmd']]}")
     if r["tx_op"]:
-        then.append("tx." + ["", "load", "shl", "shr", "clear"][r["tx_op"]])
+        then.append("tx." + ["", "load", "shl", "shr", "clear", "load_next"][r["tx_op"]])
     if r["tx_route_en"]:
         then.append(f"tx->{TX_PINS[r['tx_pin_sel']]}")
     if r["rx_op"]:

@@ -1,0 +1,122 @@
+# Temporary experiment: which change closes timing with 16 rules? Put this file at
+# .github/workflows/timing_sweep.yaml and push; delete it afterwards.
+# Green job = hardening succeeded. Slack appears as notices on the run summary page.
+name: timing_sweep
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/timing_sweep.yaml]
+
+jobs:
+  harden:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # margin: ask the timing repair to overshoot the target by 1 ns
+          - {name: margin-40MHz, period: 25, margin: true, pnr_period: ''}
+          # tight: lay out for 23 ns, still sign off at 25 ns
+          - {name: tight-40MHz, period: 25, margin: false, pnr_period: '23'}
+          - {name: both-40MHz, period: 25, margin: true, pnr_period: '23'}
+          # fallback if 40 MHz cannot be closed
+          - {name: fallback-36MHz, period: 28, margin: false, pnr_period: ''}
+    name: ${{ matrix.name }}
+    env:
+      PDK: ihp-sg13cmos5l
+      TT_ARGS: --pdk ihp-sg13cmos5l
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/checkout@v7
+        with:
+          repository: TinyTapeout/tt-support-tools
+          ref: main
+          path: tt
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tt/requirements.txt
+
+      - name: Install tools
+        run: pip install -r tt/requirements.txt librelane==3.1.0
+
+      - name: Apply variant
+        env:
+          PERIOD: ${{ matrix.period }}
+          MARGIN: ${{ matrix.margin }}
+          PNR_PERIOD: ${{ matrix.pnr_period }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, librelane
+          cfg = json.load(open("src/config.json"))
+          cfg["CLOCK_PERIOD"] = float(os.environ["PERIOD"])
+          if os.environ["MARGIN"] == "true":
+              cfg.update(PL_RESIZER_SETUP_SLACK_MARGIN=1.0, GRT_RESIZER_SETUP_SLACK_MARGIN=1.0,
+                         RUN_POST_GRT_RESIZER_TIMING=True)
+          if os.environ["PNR_PERIOD"]:
+              base = pathlib.Path(librelane.__file__).parent / "scripts" / "base.sdc"
+              sdc = base.read_text()
+              assert "$::env(CLOCK_PERIOD)" in sdc
+              pathlib.Path("src/pnr.sdc").write_text(
+                  sdc.replace("$::env(CLOCK_PERIOD)", os.environ["PNR_PERIOD"]))
+              cfg["PNR_SDC_FILE"] = "dir::pnr.sdc"
+          json.dump(cfg, open("src/config.json", "w"), indent=2)
+          PY
+
+      - name: Harden
+        id: harden
+        timeout-minutes: 330
+        run: |
+          ./tt/tt_tool.py --create-user-config $TT_ARGS
+          ./tt/tt_tool.py --harden $TT_ARGS
+
+      - name: Report
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+          PERIOD: ${{ matrix.period }}
+          RESULT: ${{ steps.harden.outcome }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re
+          def step_number(path):
+              m = re.match(r"(\d+)", path.split("/")[2])
+              return int(m[1]) if m else 0
+          metrics = {}
+          for f in sorted(glob.glob("runs/wokwi/*/state_out.json"), key=step_number):
+              metrics.update(json.load(open(f)).get("metrics", {}))
+          out = ["hardening: " + os.environ["RESULT"]]
+          ws = metrics.get("timing__setup__ws__corner:nom_slow_1p08V_125C")
+          if ws is not None:
+              out.append(f"slow-corner setup slack {float(ws):.2f} ns, "
+                         f"shortest period about {float(os.environ['PERIOD']) - float(ws):.2f} ns")
+          for label, key in (("hold slack", "timing__hold__ws"),
+                             ("utilization", "design__instance__utilization"),
+                             ("routing DRC errors", "route__drc_errors"),
+                             ("Magic DRC errors", "magic__drc_error__count"),
+                             ("LVS errors", "design__lvs_error__count")):
+              if key in metrics:
+                  out.append(f"{label}: {metrics[key]}")
+          for f in glob.glob("runs/wokwi/*globalrouting*/*.log"):
+              rows = [l for l in open(f, errors="replace").read().splitlines()
+                      if re.match(r"(Metal3|Total) ", l)]
+              out += rows[-2:]
+          text = "\n".join(out)
+          print(f"::notice title={os.environ['NAME']}::" + text.replace("%", "%25").replace("\n", "%0A"))
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(
+              f"### {os.environ['NAME']}\n```\n{text}\n```\n")
+          PY
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: timing-${{ matrix.name }}
+          path: |
+            runs/wokwi/final/metrics.json
+            runs/wokwi/resolved.json
+          if-no-files-found: ignore

@@ -153,15 +153,16 @@ async def spi_target_mode3(dut):
     await spi_target(dut, 3)
 
 
-async def i2c(dut, ack, stretch, **regs):
+async def i2c(dut, ack, stretch, program="write", reply=None, sent=(0xA0, 0x10, 0x5A), **regs):
     chip = Chip(dut)
     await chip.reset()
-    p = example("i2c/i2c_write.yaml", **regs)
+    p = example(f"i2c/i2c_{program}.yaml", **regs)
     await chip.run_program(p["records"], p["regs"], uio=3)
     scl = sda = 1
     dev_scl = dev_sda = 1
     bits, events, falls, hold, rises, high_cycles = [], [], 0, 0, [], 0
-    for cycle in range(16000):
+    lows, fell = [], 0
+    for cycle in range(9000 * len(sent)):
         _, out, oe = await chip.step(0, scl | sda << 1)
         assert not (oe & 3 & out), "open-drain pin drove high"
         new_scl = int(not oe & 1) & dev_scl
@@ -171,11 +172,16 @@ async def i2c(dut, ack, stretch, **regs):
         if not scl and new_scl:
             bits.append(new_sda)
             rises.append(cycle)
+            lows.append(cycle - fell)
         if scl and not new_scl:
             falls += 1
-            if falls == 9:                      # ACK slot
-                dev_sda = 0 if ack else 1
-            if falls == 10:
+            fell = cycle
+            slot = (falls - 1) % 9              # 0..7 data, 8 ACK
+            if reply is not None and 9 < falls <= 17:
+                dev_sda = reply >> (17 - falls) & 1
+            elif slot == 8 and (reply is None or falls == 9):
+                dev_sda = 0 if ack else 1       # device's ACK
+            else:
                 dev_sda = 1
             if stretch and falls == 4:
                 dev_scl, hold = 0, stretch
@@ -185,30 +191,49 @@ async def i2c(dut, ack, stretch, **regs):
                 dev_scl = 1
         scl, sda = new_scl, new_sda
     assert events == ["START", "STOP"], events
-    assert bits[:8] == [0xA0 >> i & 1 for i in range(7, -1, -1)] and bits[8] == (0 if ack else 1)
+    # nine bits per byte, then the rising edge that sets up STOP
+    assert len(bits) == 9 * len(sent) + 1, len(bits)
+    for n, byte in enumerate(sent):
+        got = bits[9 * n:9 * n + 9]
+        if reply is not None and n == 1:
+            assert got == [reply >> i & 1 for i in range(7, -1, -1)] + [1], (got, "NACK after read")
+        else:
+            assert got == [byte >> i & 1 for i in range(7, -1, -1)] + [0 if ack else 1], (n, got)
     await chip.to_config()
     # bit 1 (TRACE_OVERFLOW) is expected: a transaction has more than 16 edges
     assert (await chip.status())["faults"] & ~2 == 0
-    assert await chip.reg(7) & 1 == (0 if ack else 1), "ACK bit is left in SR_RX"
+    result = await chip.reg(7)
+    if reply is None:
+        assert result & 1 == (0 if ack else 1), "ACK bit is left in SR_RX"
+    else:
+        assert result == reply << 1 | 1, hex(result)
     periods = sorted(b - a for a, b in zip(rises, rises[1:]))
-    return periods[0]
+    return periods[0], min(lows[1:])
 
 
 @cocotb.test()
-async def i2c_100k_ack(dut):
-    period = await i2c(dut, ack=True, stretch=0)
-    assert period >= 400, f"faster than 100 kHz: {period} cycles"
+async def i2c_100k_three_byte_write(dut):
+    period, low = await i2c(dut, ack=True, stretch=0)
+    assert period >= 400 and low >= 188, (period, low)     # 100 kHz, tLOW 4.7 us
 
 
 @cocotb.test()
 async def i2c_clock_stretch_and_nack(dut):
-    await i2c(dut, ack=False, stretch=2000)
+    await i2c(dut, ack=False, stretch=2000, sent=(0xA0,), tx_data=0xA0, options=0b1010)
+
+
+@cocotb.test()
+async def i2c_100k_read(dut):
+    await i2c(dut, ack=True, stretch=0, program="read", reply=0x3C, sent=(0xA1, 0xFF))
 
 
 @cocotb.test()
 async def i2c_400k(dut):
-    period = await i2c(dut, ack=True, stretch=0, t0_preset=42, t1_preset=14)
-    assert period >= 100, f"faster than 400 kHz: {period} cycles"
+    fast = dict(t0_preset=52, t1_preset=14)
+    for program, reply, sent in (("write", None, (0xA0, 0x10, 0x5A)), ("read", 0xC5, (0xA1, 0xFF))):
+        period, low = await i2c(dut, ack=True, stretch=0, program=program, reply=reply,
+                                sent=sent, **fast)
+        assert period >= 100 and low >= 52, (period, low)  # 400 kHz, tLOW 1.3 us
 
 
 @cocotb.test()

@@ -1,16 +1,17 @@
-# I2C controller: START, one byte (TX_DATA = address+W), ACK, STOP, in 12 rules.
+# I2C controller write: START, address, up to three data bytes, STOP, in 12 rules.
 # SCL=uio0 SDA=uio1 (open drain). Waits for SCL to really rise (clock stretching).
 # The counter runs down from 9: 1 marks the ACK slot, 0 its end.
-# Read register 0x07 afterwards: bit 0 is the ACK bit (0 = ACK, 1 = NACK).
-# 100 kHz; for 400 kHz use t0: 1.05us, t1: 350ns.
+# Register 0x07 afterwards: bit 0 is the last byte's ACK bit (0 = ACK). A NACK does
+# not abort the transfer. 100 kHz; for 400 kHz use t0: 1.3us, t1: 350ns.
 program: {name: i2c_write, clock_hz: 40000000, initial_state: INIT}
 states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
-         ACK_LOW: 6, STOP_LOW: 7, STOP_SETUP: 8, STOP_HIGH: 9, DONE: 10}
+         STOP_LOW: 6, STOP_SETUP: 7, STOP_HIGH: 8, DONE: 9}
 pin_modes: {uio0: open_drain, uio1: open_drain}
+options: {tx_more_to_ui6: true}   # ui6 reads as "bytes left to send"
 registers:
-  t0: {time: 4.75us}
+  t0: {time: 5us}
   t1: {time: 400ns}     # data hold after SCL falls
-  tx_data: 0xA0
+  tx_data: [0xA0, 0x10, 0x5A]   # address+W, then up to three data bytes
   cnt_compare: 1
 rules:
   - {name: start_sda, when: {state: INIT, events: {all: [tick]}},
@@ -26,10 +27,10 @@ rules:
   - {name: scl_fall, when: {state: HIGH, events: {all: [t0_zero]}},
      then: {state: BIT_LOW, set: {uio0: 0}, rx: {op: shift_left, from: uio1}, cnt: dec, t1: load}}
   - {name: byte_done, when: {state: BIT_LOW, events: {all: [cnt_match]}},
-     then: {state: ACK_LOW}}
-  - {name: release_sda, when: {state: ACK_LOW, events: {all: [t1_zero]}},
-     then: {state: BIT_SETUP, set: {uio1: 1}, t0: load}}
-  - {name: ack_done, when: {state: BIT_LOW, events: {all: [cnt_zero]}},
+     then: {state: BIT_SETUP, set: {uio1: 1}, t1: stop, t0: load}}
+  - {name: next_byte, when: {state: BIT_LOW, events: {all: [cnt_zero]}, levels: {ui6: 1}},
+     then: {tx: {op: load_next}, cnt: {load: 9}}}
+  - {name: last_byte, when: {state: BIT_LOW, events: {all: [cnt_zero]}, levels: {ui6: 0}},
      then: {state: STOP_LOW}}
   - {name: stop_sda_low, when: {state: STOP_LOW, events: {all: [t1_zero]}},
      then: {state: STOP_SETUP, set: {uio1: 0}, t0: load}}

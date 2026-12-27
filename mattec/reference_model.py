@@ -28,7 +28,7 @@ class Model:
         self.state = self.regs["initial_state"]
         self.t = [0, 0]
         self.busy = [False, False]
-        self.sr_tx = self.sr_rx = self.cnt = 0
+        self.sr_tx = self.sr_rx = self.cnt = self.tx_index = 0
         self.uo = self.uio = self.oe = 0
         self.state_changed = self.cnt_match = self.cnt_zero = 0
         self.zero = [0, 0]
@@ -97,6 +97,10 @@ class Model:
                   self.state_changed << 34 | int(active) << 35)
         inject = self.regs["options"] >> 2 & 1
 
+        seen = level
+        if self.regs["options"] >> 3 & 1:
+            more = self.tx_index <= (self.regs["options"] >> 4 & 3)
+            seen = level & ~(1 << 6) | int(more) << 6
         matched = []
         if active:
             for i, r in enumerate(self.rules):
@@ -104,7 +108,7 @@ class Model:
                     continue
                 if ((self.state ^ r["state_val"]) & r["state_mask"] == 0 and
                         (events ^ r["event_val"]) & r["event_mask"] == 0 and
-                        (level ^ r["level_val"]) & r["level_mask"] == 0):
+                        (seen ^ r["level_val"]) & r["level_mask"] == 0):
                     matched.append((i, r))
 
         conflict = False
@@ -185,12 +189,18 @@ class Model:
                 rx_bit = level >> w_rx["rx_pin_sel"] & 1
             if w_tx:
                 op = w_tx["tx_op"]
-                self.sr_tx = [None, self.regs["tx_data"], self.sr_tx << 1 & 0xFF,
-                              self.sr_tx >> 1, 0][op]
+                data = self.regs["tx_data"]
+                if op == 1:
+                    self.sr_tx, self.tx_index = data & 0xFF, 1
+                elif op == 5:
+                    self.sr_tx = data >> 8 * (self.tx_index & 3) & 0xFF
+                    self.tx_index = min(self.tx_index + 1, 4)
+                else:
+                    self.sr_tx = [self.sr_tx << 1 & 0xFF, self.sr_tx >> 1, 0][op - 2]
             if w_rx:
                 op = w_rx["rx_op"]
-                self.sr_rx = [None, (self.sr_rx << 1 | rx_bit) & 0xFF,
-                              self.sr_rx >> 1 | rx_bit << 7, 0][op]
+                self.sr_rx = [None, (self.sr_rx << 1 | rx_bit) & 0x1FF,
+                              (self.sr_rx & 0xFF) >> 1 | rx_bit << 7, 0][op]
             if w_cnt:
                 op = w_cnt["cnt_op"]
                 new = [None, w_cnt["cnt_imm"], (self.cnt + 1) & 0xFF,

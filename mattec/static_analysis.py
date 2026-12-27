@@ -67,7 +67,7 @@ def lint(p, num_rules=NUM_RULES):
             mask = r["uio_action_mask"] if sel < 8 else r["uo_action_mask"]
             if mask >> sel % 8 & 1:
                 err("route-conflict", f"rule {n} writes {TX_PINS[sel]} directly and by TX routing")
-            if r["tx_op"] == 1:
+            if r["tx_op"] in (1, 5):
                 warn("load-and-route", f"rule {n} routes the TX value from before the load")
         for pin in range(8):
             drives = (r["uio_action_mask"] >> pin & r["uio_oe_val"] >> pin & 1 or
@@ -81,7 +81,7 @@ def lint(p, num_rules=NUM_RULES):
                 err("fault-injection", f"rule {n} uses fault_override; enable fault_injection")
             else:
                 warn("fault-injection", f"FAULT-INJECTION rule: {n}")
-        side = r["cnt_op"] in (2, 3) or r["tx_op"] in (2, 3) or r["rx_op"] in (1, 2)
+        side = r["cnt_op"] in (2, 3) or r["tx_op"] in (2, 3, 5) or r["rx_op"] in (1, 2)
         leaves = r["update_state_en"] and not matches(r, r["next_state"])
         if not r["event_mask"] and not r["one_shot"] and not leaves and \
                 (side or r["t0_cmd"] == 1 or r["t1_cmd"] == 1):

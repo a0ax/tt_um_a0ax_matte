@@ -1,0 +1,38 @@
+# I2C controller read of one byte: the same rules as i2c_write.yaml. Sending 0xFF
+# releases SDA while the device drives it, and the ninth bit is our NACK.
+# Register 0x07 afterwards: bits 8..1 are the byte read, bit 0 the NACK (1).
+program: {name: i2c_read, clock_hz: 40000000, initial_state: INIT}
+states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
+         STOP_LOW: 6, STOP_SETUP: 7, STOP_HIGH: 8, DONE: 9}
+pin_modes: {uio0: open_drain, uio1: open_drain}
+options: {tx_more_to_ui6: true}   # ui6 reads as "bytes left to send"
+registers:
+  t0: {time: 5us}
+  t1: {time: 400ns}     # data hold after SCL falls
+  tx_data: [0xA1, 0xFF]   # address+R, then ones so the device can drive SDA
+  cnt_compare: 1
+rules:
+  - {name: start_sda, when: {state: INIT, events: {all: [tick]}},
+     then: {state: START, set: {uio0: 1, uio1: 0}, tx: {op: load}, cnt: {load: 9}, t0: load}}
+  - {name: start_scl, when: {state: START, events: {all: [t0_zero]}},
+     then: {state: BIT_LOW, set: {uio0: 0}, t1: load}}
+  - {name: put_bit, when: {state: BIT_LOW, events: {all: [t1_zero]}},
+     then: {state: BIT_SETUP, tx: {op: shift_left, to: uio1}, t0: load}}
+  - {name: release_scl, when: {state: BIT_SETUP, events: {all: [t0_zero]}},
+     then: {state: RISE, set: {uio0: 1}}}
+  - {name: scl_high, when: {state: RISE, events: {all: [tick]}, levels: {uio0: 1}},
+     then: {state: HIGH, t0: load}}
+  - {name: scl_fall, when: {state: HIGH, events: {all: [t0_zero]}},
+     then: {state: BIT_LOW, set: {uio0: 0}, rx: {op: shift_left, from: uio1}, cnt: dec, t1: load}}
+  - {name: byte_done, when: {state: BIT_LOW, events: {all: [cnt_match]}},
+     then: {state: BIT_SETUP, set: {uio1: 1}, t1: stop, t0: load}}
+  - {name: next_byte, when: {state: BIT_LOW, events: {all: [cnt_zero]}, levels: {ui6: 1}},
+     then: {tx: {op: load_next}, cnt: {load: 9}}}
+  - {name: last_byte, when: {state: BIT_LOW, events: {all: [cnt_zero]}, levels: {ui6: 0}},
+     then: {state: STOP_LOW}}
+  - {name: stop_sda_low, when: {state: STOP_LOW, events: {all: [t1_zero]}},
+     then: {state: STOP_SETUP, set: {uio1: 0}, t0: load}}
+  - {name: stop_release_scl, when: {state: STOP_SETUP, events: {all: [t0_zero]}},
+     then: {state: STOP_HIGH, set: {uio0: 1}, t0: load}}
+  - {name: stop, when: {state: STOP_HIGH, events: {all: [t0_zero]}},
+     then: {state: DONE, set: {uio1: 1}}}

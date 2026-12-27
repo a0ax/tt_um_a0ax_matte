@@ -38,14 +38,14 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
     // registers
     output logic [23:0] t0_preset,
     output logic [23:0] t1_preset,
-    output logic [7:0]  tx_data,
+    output logic [31:0] tx_data,      // up to four bytes, [7:0] first
     output logic [7:0]  cnt_compare,
     output logic [4:0]  initial_state,
     output logic [15:0] uio_mode,
-    output logic [2:0]  options,
+    output logic [5:0]  options,
 
     // readback
-    input  wire [7:0]   sr_rx,
+    input  wire [8:0]   sr_rx,
     input  wire [7:0]   status0,
     input  wire [7:0]   faults,
     input  wire [5:0]   trace_count,
@@ -97,12 +97,12 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
     case (arg[2:0])
       3'd0: reg_val = {8'd0, t0_preset};
       3'd1: reg_val = {8'd0, t1_preset};
-      3'd2: reg_val = {24'd0, tx_data};
+      3'd2: reg_val = tx_data;
       3'd3: reg_val = {24'd0, cnt_compare};
       3'd4: reg_val = {27'd0, initial_state};
       3'd5: reg_val = {16'd0, uio_mode};
-      3'd6: reg_val = {29'd0, options};
-      3'd7: reg_val = {24'd0, sr_rx};  // read-only extension
+      3'd6: reg_val = {26'd0, options};
+      3'd7: reg_val = {23'd0, sr_rx};  // read-only extension
     endcase
 
   wire [23:0] valid24 = {{(24-NUM_RULES){1'b0}}, rule_valid};
@@ -148,7 +148,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
   wire [2:0] rxop = pay[matte_pkg::P_RXOP +: 3];
   wire [3:0] txsel = pay[matte_pkg::P_TXSEL +: 4];
   wire [15:0] direct = {pay[matte_pkg::P_UO_MASK +: 8], pay[matte_pkg::P_UIO_MASK +: 8]};
-  wire rec_ok = pay[3:0] == 4'd0 && txop <= 3'd4 && rxop <= 3'd3 &&
+  wire rec_ok = pay[3:0] == 4'd0 && txop <= 3'd5 && rxop <= 3'd3 &&
                 pay[matte_pkg::P_CNTOP +: 3] <= 3'd4 &&
                 !((rxop == 3'd1 || rxop == 3'd2) && pay[matte_pkg::P_RXSEL +: 4] == 4'd15) &&
                 !(pay[matte_pkg::P_TXRT] && direct[txsel]) &&
@@ -160,10 +160,11 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
   always_comb
     case (arg)
       8'h00, 8'h01: reg_ok = wv[31:24] == 8'd0;
-      8'h02, 8'h03: reg_ok = wv[31:8] == 24'd0;
+      8'h02:        reg_ok = 1'b1;
+      8'h03:        reg_ok = wv[31:8] == 24'd0;
       8'h04:        reg_ok = wv[31:5] == 27'd0;
       8'h05:        reg_ok = wv[31:16] == 16'd0;
-      8'h06:        reg_ok = wv[31:3] == 29'd0;
+      8'h06:        reg_ok = wv[31:6] == 26'd0;
       default:      reg_ok = 1'b0;
     endcase
 
@@ -203,7 +204,7 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
     if (!rst_n) begin
       program_valid <= 1'b0; run_en <= 1'b0; cfg_q <= 1'b0;
       t0_preset <= '0; t1_preset <= '0; tx_data <= '0; cnt_compare <= '0;
-      initial_state <= '0; uio_mode <= '0; options <= 3'b010;
+      initial_state <= '0; uio_mode <= '0; options <= 6'b000010;
     end else begin
       cfg_q <= cfg_mode;
       if (modify)      program_valid <= 1'b0;
@@ -214,11 +215,11 @@ module matte_cfg_loader #(parameter NUM_RULES = 16) (
         case (arg[2:0])
           3'd0: t0_preset <= wv[23:0];
           3'd1: t1_preset <= wv[23:0];
-          3'd2: tx_data <= wv[7:0];
+          3'd2: tx_data <= wv;
           3'd3: cnt_compare <= wv[7:0];
           3'd4: initial_state <= wv[4:0];
           3'd5: uio_mode <= wv[15:0];
-          3'd6: options <= wv[2:0];
+          3'd6: options <= wv[5:0];
           default: ;
         endcase
     end

@@ -114,7 +114,8 @@ def _parse_rule(raw, states):
     if "tx" in then:
         tx = then["tx"]
         _check_keys(tx, ["op", "to"], where + ".tx")
-        ops = {"hold": 0, "load": 1, "shift_left": 2, "shift_right": 3, "clear": 4}
+        ops = {"hold": 0, "load": 1, "shift_left": 2, "shift_right": 3, "clear": 4,
+               "load_next": 5}
         if tx.get("op", "hold") not in ops:
             raise CompileError(f"{where}: bad tx op")
         r["tx_op"] = ops[tx.get("op", "hold")]
@@ -184,11 +185,13 @@ def parse(source):
         raise CompileError("program.initial_state must name a state")
 
     opts = doc.get("options") or {}
-    _check_keys(opts, ["fault_to_uo7", "trace", "fault_injection"], "options")
+    _check_keys(opts, ["fault_to_uo7", "trace", "fault_injection", "tx_more_to_ui6"],
+                "options")
     regs = dict(t0_preset=0, t1_preset=0, tx_data=0, cnt_compare=0,
                 initial_state=states[prog["initial_state"]], uio_mode=0,
                 options=(bool(opts.get("fault_to_uo7")) | bool(opts.get("trace", True)) << 1 |
-                         bool(opts.get("fault_injection")) << 2))
+                         bool(opts.get("fault_injection")) << 2 |
+                         bool(opts.get("tx_more_to_ui6")) << 3))
     for pin, mode in (doc.get("pin_modes") or {}).items():
         n = _pin(pin, TX_PINS[:8], "bidirectional pin")
         if mode not in MODES:
@@ -200,10 +203,16 @@ def parse(source):
     for t in ("t0", "t1"):
         if t in given:
             regs[t + "_preset"] = timer_cycles(given[t], clock, notes, t)
-    for k in ("tx_data", "cnt_compare"):
-        regs[k] = int(given.get(k, 0))
-        if not 0 <= regs[k] <= 255:
-            raise CompileError(f"{k} must be 0..255")
+    # tx_data: one byte, or a list of up to four sent in order by load / load_next
+    tx = given.get("tx_data", 0)
+    tx = tx if isinstance(tx, list) else [tx]
+    if not 1 <= len(tx) <= 4 or any(not 0 <= int(b) <= 255 for b in tx):
+        raise CompileError("tx_data must be 0..255, or a list of 1..4 such bytes")
+    regs["tx_data"] = sum(int(b) << 8 * i for i, b in enumerate(tx))
+    regs["options"] |= (len(tx) - 1) << 4
+    regs["cnt_compare"] = int(given.get("cnt_compare", 0))
+    if not 0 <= regs["cnt_compare"] <= 255:
+        raise CompileError("cnt_compare must be 0..255")
 
     rules = []
     for raw in doc.get("rules") or []:

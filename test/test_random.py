@@ -34,7 +34,7 @@ def random_rule(rng, inject):
     for k in ("uo_out_val", "uio_out_val", "uio_oe_val"):
         r[k] = rng.randrange(256)
     r["t0_cmd"], r["t1_cmd"] = maybe(0.25, 4), maybe(0.2, 4)
-    r["tx_op"], r["rx_op"], r["cnt_op"] = maybe(0.3, 5), maybe(0.25, 4), maybe(0.35, 5)
+    r["tx_op"], r["rx_op"], r["cnt_op"] = maybe(0.3, 6), maybe(0.25, 4), maybe(0.35, 5)
     r["tx_pin_sel"], r["rx_pin_sel"] = rng.randrange(16), rng.randrange(15)
     if rng.random() < 0.25:
         r["tx_route_en"] = 1
@@ -62,14 +62,14 @@ async def differential(dut):
         inject = rng.random() < 0.5
         # half the programs avoid conflicts, so the trace runs long enough to wrap
         quiet = n % 2 == 0
-        count = rng.choice([1, 2, 3]) if quiet else rng.choice([4, 8, 12])
+        count = rng.choice([1, 2, 3]) if quiet else rng.choice([4, 8, 16])
         table = sorted((random_rule(rng, inject) for _ in range(count)),
                        key=lambda r: -r["priority"])     # slot order required by COMMIT
         records = [encode(r) for r in table]
         regs = dict(t0_preset=rng.randrange(8), t1_preset=rng.randrange(20),
-                    tx_data=rng.randrange(256), cnt_compare=rng.randrange(4),
+                    tx_data=rng.randrange(1 << 32), cnt_compare=rng.randrange(4),
                     initial_state=rng.randrange(4), uio_mode=rng.randrange(65536),
-                    options=rng.choice([2, 2, 2, 0, 3]) | inject << 2)
+                    options=rng.choice([2, 2, 2, 0, 3]) | inject << 2 | rng.randrange(8) << 3)
         await chip.cmd(0x01)
         ui, uio = rng.randrange(128), rng.randrange(256)
         await chip.run_program(records, regs, ui, uio)

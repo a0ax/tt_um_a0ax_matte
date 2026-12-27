@@ -142,3 +142,10 @@ def test_host_checks_response_crc():
     bad = Host(lambda tx: bytes(len(tx)))
     with pytest.raises(IOError):
         bad.read_reg(0)
+
+
+def test_tx_data_list():
+    p = parse(program(GO, "registers: {tx_data: [1, 2, 3]}\noptions: {tx_more_to_ui6: true}"))
+    assert p["regs"]["tx_data"] == 0x030201 and p["regs"]["options"] == 0b101010
+    with pytest.raises(CompileError):
+        parse(program(GO, "registers: {tx_data: [1, 2, 3, 4, 5]}"))

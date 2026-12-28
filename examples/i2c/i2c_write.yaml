@@ -3,7 +3,7 @@
 # The counter runs down from 9: 1 marks the ACK slot, 0 its end.
 # Register 0x07 afterwards: bit 0 is the last byte's ACK bit (0 = ACK). A NACK does
 # not abort the transfer. 100 kHz; for 400 kHz use t0: 1.3us, t1: 350ns.
-program: {name: i2c_write, clock_hz: 40000000, initial_state: INIT}
+program: {name: i2c_write, clock_hz: 35000000, initial_state: INIT}
 states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
          STOP_LOW: 6, STOP_SETUP: 7, STOP_HIGH: 8, DONE: 9}
 pin_modes: {uio0: open_drain, uio1: open_drain}

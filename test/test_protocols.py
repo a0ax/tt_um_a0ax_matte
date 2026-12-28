@@ -3,7 +3,7 @@ import cocotb
 
 from common import Chip, example
 
-BIT = 347  # 115200 baud at 40 MHz (40e6/115200 = 347.2)
+BIT = 304  # 115200 baud at 35 MHz (35e6/115200 = 303.8)
 
 
 def uart_wave(byte, stop=1):
@@ -214,7 +214,7 @@ async def i2c(dut, ack, stretch, program="write", reply=None, sent=(0xA0, 0x10, 
 @cocotb.test()
 async def i2c_100k_three_byte_write(dut):
     period, low = await i2c(dut, ack=True, stretch=0)
-    assert period >= 400 and low >= 188, (period, low)     # 100 kHz, tLOW 4.7 us
+    assert period >= 350 and low >= 165, (period, low)     # 100 kHz, tLOW 4.7 us
 
 
 @cocotb.test()
@@ -229,11 +229,11 @@ async def i2c_100k_read(dut):
 
 @cocotb.test()
 async def i2c_400k(dut):
-    fast = dict(t0_preset=52, t1_preset=14)
+    fast = dict(t0_preset=46, t1_preset=13)
     for program, reply, sent in (("write", None, (0xA0, 0x10, 0x5A)), ("read", 0xC5, (0xA1, 0xFF))):
         period, low = await i2c(dut, ack=True, stretch=0, program=program, reply=reply,
                                 sent=sent, **fast)
-        assert period >= 100 and low >= 52, (period, low)  # 400 kHz, tLOW 1.3 us
+        assert period >= 88 and low >= 46, (period, low)  # 400 kHz, tLOW 1.3 us
 
 
 @cocotb.test()
@@ -250,14 +250,14 @@ async def onewire(dut):
             low_for += 1
         elif low_for:
             lows.append(low_for)
-            if low_for > 18600:                 # presence: 30 us later, 120 us long
-                pull_from, pull_to = cycle + 1200, cycle + 6000
+            if low_for > 16300:                 # presence: 30 us later, 120 us long
+                pull_from, pull_to = cycle + 1050, cycle + 5250
             low_for = 0
         line = 0 if master_low or pull_from <= cycle < pull_to else 1
-    assert lows[0] >= 19200, "reset shorter than 480 us"
+    assert lows[0] >= 16800, "reset shorter than 480 us"
     slots = lows[1:]
     assert len(slots) == 8
-    assert [int(n < 600) for n in slots] == [0xCC >> i & 1 for i in range(8)], slots
+    assert [int(n < 525) for n in slots] == [0xCC >> i & 1 for i in range(8)], slots
     await chip.to_config()
     s = await chip.status()
     assert s["faults"] & ~2 == 0 and s["state"] == 7

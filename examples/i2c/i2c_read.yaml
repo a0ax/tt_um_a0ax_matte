@@ -1,7 +1,7 @@
 # I2C controller read of one byte: the same rules as i2c_write.yaml. Sending 0xFF
 # releases SDA while the device drives it, and the ninth bit is our NACK.
 # Register 0x07 afterwards: bits 8..1 are the byte read, bit 0 the NACK (1).
-program: {name: i2c_read, clock_hz: 40000000, initial_state: INIT}
+program: {name: i2c_read, clock_hz: 35000000, initial_state: INIT}
 states: {INIT: 0, START: 1, BIT_LOW: 2, BIT_SETUP: 3, RISE: 4, HIGH: 5,
          STOP_LOW: 6, STOP_SETUP: 7, STOP_HIGH: 8, DONE: 9}
 pin_modes: {uio0: open_drain, uio1: open_drain}

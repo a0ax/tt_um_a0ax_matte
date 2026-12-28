@@ -28,8 +28,9 @@ away from home. The trace buffer is a shift register for the same reason.
 spare; 24 missed by 5.36 ns. The default synthesis strategy did not route, hence `AREA 2`.
 
 ## Clock
-40 MHz (25 ns). The specification's 60 MHz target did not meet setup timing in the slow corner
-(the first routed design needed 22.76 ns). Programs must use `clock_hz: 40000000`.
+35 MHz. Sign-off is at a 28 ns period, where the 16-rule design had +1.64 ns slow-corner setup
+slack. It does not meet 40 MHz (about 26.5 ns needed) or the specification's 60 MHz target.
+Programs must use `clock_hz: 35000000`.
 
 ## Multi-byte transmit and one-byte reads (extension)
 - TX_DATA holds up to four bytes, [7:0] first. `tx_op` 1 (load) takes the first; `tx_op` 5

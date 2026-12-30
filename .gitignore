@@ -14,3 +14,11 @@ test/gate_level_netlist.v
 build/
 formal/*/
 test/tb.fst
+__pycache__/
+fpga/*.bit
+fpga/*.txt
+.Xil/
+*.jou
+*.log
+docs/fpga_demo.md
+docs/writeup.md

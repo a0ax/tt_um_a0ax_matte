@@ -9,10 +9,14 @@ examples:
 	for f in examples/*/*.yaml; do python3 -m mattec compile $$f -o build/$$(basename $$f .yaml) || exit 1; done
 formal:
 	cd test/formal && sby -f matte.sby pins timer oneshot
-	for b in trace arbiter loader datapath spi reset; do test/formal/sat.sh $$b || exit 1; done
+	for b in trace arbiter loader datapath spi reset; do sh test/formal/sat.sh $$b || exit 1; done
 mutation:
 	python3 test/mutation/run.py
 synth:
-	test/gate_level/synth.sh
+	sh test/gate_level/synth.sh
 gates:
-	test/gate_level/run.sh
+	sh test/gate_level/run.sh
+fpga-sim:
+	$(MAKE) -C test/fpga
+fpga:
+	vivado -mode batch -source fpga/build.tcl

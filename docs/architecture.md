@@ -22,15 +22,10 @@ CS_N rises and inserts the record; READ_RULE turns the ring to the wanted record
 This takes at most 16 clocks, inside one SPI byte, and the engine is held off while the ring is
 away from home. The trace buffer is a shift register for the same reason.
 
-## Rule count
-16 rules, as specified. CI hardening at 40 MHz (before the multi-byte transmit change) gave
-+0.57 ns slow-corner slack and 47.6% utilization. 20 rules met timing with only 0.02 ns to
-spare; 24 missed by 5.36 ns. The default synthesis strategy did not route, hence `AREA 2`.
-
-## Clock
-35 MHz. Sign-off is at a 28 ns period, where the 16-rule design had +1.64 ns slow-corner setup
-slack. It does not meet 40 MHz (about 26.5 ns needed) or the specification's 60 MHz target.
-Programs must use `clock_hz: 35000000`.
+## Rule count and clock
+16 rules at 35 MHz (28 ns sign-off), +1.64 ns slow-corner setup slack. 20 rules met timing at
+40 MHz with 0.02 ns to spare before later logic was added; 24 missed by 5.36 ns. The default
+synthesis strategy did not route, hence `AREA 2`. Programs must use `clock_hz: 35000000`.
 
 ## Multi-byte transmit and one-byte reads (extension)
 - TX_DATA holds up to four bytes, [7:0] first. `tx_op` 1 (load) takes the first; `tx_op` 5
@@ -62,7 +57,7 @@ Programs must use `clock_hz: 35000000`.
 13. A TX-routed bit follows the routing rule's own tx_op, even if another rule wins TX.
 
 ## Known limitations
-- TX_DATA is one static byte per run.
+- At most four transmit bytes per run, preloaded; receive holds one byte.
 - Rules cannot compare a sampled pin with the bit being sent (no I2C arbitration detection).
 - Two timer presets per program; long or varied delays use the counter (see 1-Wire).
 - Outputs are low from START until a rule drives them.

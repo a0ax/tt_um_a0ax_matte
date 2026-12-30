@@ -7,7 +7,7 @@ import yaml
 from .compiler import compile_program, disassemble, write_outputs
 from .parser import CompileError, parse
 from .reference_model import Model
-from .spi_transport import Host, spidev_transport
+from .spi_transport import Bridge, Host, serial_port, spidev_transport
 from .static_analysis import lint
 
 
@@ -48,6 +48,7 @@ def main(argv=None):
             s.add_argument("--bus", type=int, default=0)
             s.add_argument("--device", type=int, default=0)
             s.add_argument("--start", action="store_true")
+            s.add_argument("--port", help="serial port of the FPGA bridge instead of spidev")
     a = ap.parse_args(argv)
     path = pathlib.Path(a.file)
     try:
@@ -66,10 +67,15 @@ def main(argv=None):
                 stim = yaml.safe_load(open(a.stimulus)) if a.stimulus else []
                 simulate(p, a.cycles, stim)
             else:
-                host = Host(spidev_transport(a.bus, a.device))
+                link = Bridge(serial_port(a.port)) if a.port else None
+                if link:
+                    link.config_mode()
+                host = Host(link.xfer if link else spidev_transport(a.bus, a.device))
                 host.upload(p["records"], p["regs"])
                 if a.start:
                     host.start()
+                    if link:
+                        link.run()
     except (CompileError, ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

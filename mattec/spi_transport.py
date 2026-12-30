@@ -98,3 +98,49 @@ def spidev_transport(bus=0, device=0, hz=1_000_000):
 
 
 assert len(REGS) == len(REG_WIDTHS)
+
+
+class Bridge:
+    """Host side of fpga/fpga_core.sv. `port` needs write(bytes), read(n), sleep(seconds)
+    and flush_input()."""
+
+    def __init__(self, port):
+        self.port = port
+
+    def xfer(self, tx):
+        self.port.write(bytes((0xA5, ord("X"), len(tx))) + tx)
+        rx = self.port.read(len(tx))
+        if len(rx) != len(tx):
+            raise IOError("no reply from the FPGA: check the port and that it is programmed")
+        return rx
+
+    def config_mode(self):
+        self.port.write(b"\xa5C")
+        self.port.sleep(0.02)
+        self.port.flush_input()
+
+    def run(self):
+        self.port.write(b"\xa5R")
+
+    def send_byte(self, value):
+        self.port.write(bytes((0xA5, ord("T"), value)))
+
+    def helpers(self, value):
+        self.port.write(bytes((0xA5, ord("G"), value)))
+
+
+def serial_port(name):
+    """A pyserial port wrapped for Bridge."""
+    import time
+
+    import serial
+
+    ser = serial.Serial(name, 115200, timeout=2)
+
+    class Port:
+        write = staticmethod(ser.write)
+        read = staticmethod(ser.read)
+        sleep = staticmethod(time.sleep)
+        flush_input = staticmethod(ser.reset_input_buffer)
+
+    return Port()
